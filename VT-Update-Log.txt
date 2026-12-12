@@ -1,5 +1,12 @@
 Virginal Tracker Mod
 
+1.1.10
+
+- Added Small Talk to phone calls and home visits for students, alumni and
+  their mothers (#21). The daily topic limit and household call limit apply.
+- Adapted dialogue for phone calls. Pregnancy check-ins work by phone.
+  Physical pregnancy checks and prenatal vitamin handovers happen in person.
+
 1.1.9
 
 - Restored SafeDOCK's original acceptance scoring, separate from requests to
