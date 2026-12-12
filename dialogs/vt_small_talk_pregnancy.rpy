@@ -194,7 +194,7 @@ label vt_small_talk_pregnancy(vt_bc_from_invite=False):
     # # PREGNANCY DISCOVERY CHECK - JUMP TO SEPARATE LABEL IF PREGNANT AND DISCOVERY NEEDED
 
     # Simplified condition - check if she's pregnant and neither knows
-    if selected_girl.pregnant and (not selected_girl.player_knows_pregnant and not selected_girl.knows_pregnant):
+    if vt_small_talk_channel != "phone" and selected_girl.pregnant and (not selected_girl.player_knows_pregnant and not selected_girl.knows_pregnant):
         $ renpy.log("CALLING vt_pregnancy_discovery")
         call vt_pregnancy_discovery from _call_vt_pregnancy_discovery
     # Check if she knows but player doesn't  
@@ -2538,7 +2538,7 @@ label vt_preg_pregnancy_submenu_loop:
             jump vt_preg_pregnancy_submenu_loop
 
         # PRENATAL VITAMINS -- contextual beat, shown when pregnant and you carry the item.
-        "I brought these prenatal vitamins if you need them.|Requires prenatal vitamins in your inventory" if player.get_item_quantity("prenatal_vitamins") > 0:
+        "I brought these prenatal vitamins if you need them.|Requires prenatal vitamins in your inventory" if vt_small_talk_channel != "phone" and player.get_item_quantity("prenatal_vitamins") > 0:
             # VT pills live in the sidecar pill_counts (Player.get_item_quantity is patched to read them);
             # has_item/remove_item hit the empty BASE inventory, so we spend via the pill-count helpers.
             # B1 fix: don't spend the item up front -- a transactional girl can still DECLINE below (can't
