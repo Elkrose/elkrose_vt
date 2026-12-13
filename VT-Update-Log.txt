@@ -1,5 +1,11 @@
 Virginal Tracker Mod
 
+1.1.12
+
+- Fixed a label-routing regression in VT's buildup and finishers.
+- Made VT menu lookups compatible with both base-game menu formats, including
+  booth invitations, Small Talk, gifts, and staff lounge options.
+
 1.1.11
 
 - Resolved #28 by adding a Baby Desire XP multiplier to Cherry Settings on the

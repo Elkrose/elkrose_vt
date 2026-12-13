@@ -98,7 +98,7 @@ init 5 python:
     # there's nothing to repoint; a brand-new entry is added directly.
     if "database_bar_options" in globals():
         _vt_bb_marker = "vt_bar_booth"
-        if not any(label == _vt_bb_marker for condition, text, label in database_bar_options):
+        if not any(entry[-1] == _vt_bb_marker for entry in database_bar_options):
             database_bar_options.append(
                 ("'vt_bar_booth' not in actions_already_done", "Invite her to a corner booth", "vt_bar_booth")
             )

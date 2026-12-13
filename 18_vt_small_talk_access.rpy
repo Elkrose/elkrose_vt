@@ -20,8 +20,11 @@ init -3 python:
     def vt_small_talk_options(girl, channel):
         context = {"girl": girl, "actions_already_done": actions_already_done.get(girl.id, [])}
         options = []
-        for requirements, caption, target in database_small_talk_options:
-            if channel == "phone" and target not in VT_PHONE_SMALL_TALK_LABELS:
+        for entry in database_small_talk_options:
+            if channel == "phone" and entry[-1] not in VT_PHONE_SMALL_TALK_LABELS:
+                continue
+            requirements, filter_requirements, caption, target = vt_resolve_menu_option_entry(entry)
+            if requirements_met(filter_requirements, girl, context):
                 continue
             available = requirements_met(requirements, girl, context)
             options.append((caption, target if available else None))

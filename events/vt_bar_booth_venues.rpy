@@ -32,9 +32,12 @@ init python:
         action_key = VT_BAR_BOOTH_VENUES[destination][1]
         # Evaluate the ordinary menu's live requirement, including its history restriction.
         # A future restriction on that entry therefore applies at both entry points.
-        for condition, caption, label in database_bar_options:
-            if label == action_key:
-                return requirements_met(condition, girl, {"girl": girl, "actions_already_done": history})
+        for entry in database_bar_options:
+            if entry[-1] == action_key:
+                requirements, filter_requirements, _, _ = vt_resolve_menu_option_entry(entry)
+                context = {"girl": girl, "actions_already_done": history}
+                return (not requirements_met(filter_requirements, girl, context)
+                        and requirements_met(requirements, girl, context))
         return False
 
     def vt_bar_booth_closing_partner():

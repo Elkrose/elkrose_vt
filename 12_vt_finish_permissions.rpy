@@ -207,7 +207,11 @@ init 999 python:
                     "ass": "Finish on her bottom", "pussy": "Finish on her pussy",
                     "creampie_pussy": "Finish inside her", "creampie_ass": "Finish inside her ass"}
         for target, data in database_cum_targets.items():
-            if target in captions:
+            current = data.get("option_label")
+            original = data.get("vt_finish_original_label", current) if current == "vt_finish_target_" + target else current
+            if (target in captions and original in (
+                    "generic_action_" + VT_FINISH_BASE_ACTIONS[target],
+                    "vt_finish_target_" + target, "vt_pullout_climax_gate", "vt_withdrawal_finisher")):
                 data["option_text"] = captions[target]
             if target not in VT_FINISH_DESTINATIONS or target == "creampie_pussy":
                 continue
@@ -231,16 +235,20 @@ init 999 python:
                 if target is None:
                     continue
                 # Internal anal still has an outer penetration/protection requirement.
-                if action.label == "vt_condom_attempt_gate":
-                    action.vt_real_label = "vt_finish_direct_" + target
-                else:
-                    action.label = "vt_finish_direct_" + target
+                current = (getattr(action, "vt_real_label", None) if action.label == "vt_condom_attempt_gate" else action.label)
+                replacement = "vt_finish_direct_" + target
+                if current != replacement:
+                    action.vt_finish_original_label = current
+                    if action.label == "vt_condom_attempt_gate":
+                        action.vt_real_label = replacement
+                    else:
+                        action.label = replacement
     vt_route_finish_permissions()
 
     def _vt_finish_label_callback(name, abnormal):
         previous = getattr(store, "_vt_finish_previous_label_callback", None)
         if previous is not None:
-            previous(name, abnormal)
+            renpy.easy.run_callbacks(previous, name, abnormal)
         if name == "generic_action_player_choose_cum_girl_target":
             parts = (current_event.participants if current_event else
                      [g for g in se_participants if isinstance(g, Girl) and not g.left_sex_interaction]
@@ -292,7 +300,7 @@ label vt_finish_away(action_name=None, additional_subtags=None, skip_description
         "You turn away and finish clear of everyone else, then steady yourself."
     return
 
-label vt_finish_target(destination, action_name=None, additional_subtags=None, skip_descriptions=False, skip_responses=False):
+label vt_finish_target(destination, action_name=None, additional_subtags=None, skip_descriptions=False, skip_responses=False, _vt_direct_route=False):
     if not isinstance(selected_girl, Girl):
         call vt_finish_away(action_name, additional_subtags, skip_descriptions, skip_responses)
         return
@@ -306,6 +314,11 @@ label vt_finish_target(destination, action_name=None, additional_subtags=None, s
     if not vt_finish_request_allowed:
         call vt_finish_away(action_name, additional_subtags, skip_descriptions, skip_responses)
         return
+    $ _vt_foreign_finish = vt_finish_foreign_label(destination, _vt_direct_route)
+    if _vt_foreign_finish:
+        $ _vt_foreign_args = None if _vt_direct_route else {"action_name": action_name, "additional_subtags": additional_subtags, "skip_descriptions": skip_descriptions, "skip_responses": skip_responses}
+        call vt_finish_foreign_delegate(_vt_foreign_finish, _vt_foreign_args, _vt_foreign_finish_active, destination, _vt_target_exposure_agreed)
+        return
     if destination != "pussy":
         call vt_destination_finisher(destination, action_name, additional_subtags, skip_descriptions, skip_responses, _vt_exposure_agreed=_vt_target_exposure_agreed)
         return
@@ -313,8 +326,8 @@ label vt_finish_target(destination, action_name=None, additional_subtags=None, s
     $ renpy.call(_vt_finish_original, action_name=action_name, additional_subtags=additional_subtags, skip_descriptions=skip_descriptions, skip_responses=skip_responses)
     return
 
-label vt_finish_direct(destination):
-    call vt_finish_target(destination, additional_subtags=se_additional_webm_sub_tags, skip_descriptions=sex_skip_descriptions, skip_responses=sex_skip_responses)
+label vt_finish_direct(destination, _vt_compat_direct=True):
+    call vt_finish_target(destination, additional_subtags=se_additional_webm_sub_tags, skip_descriptions=sex_skip_descriptions, skip_responses=sex_skip_responses, _vt_direct_route=True)
     return
 
 label vt_booth_protection_gate(girl, slot):

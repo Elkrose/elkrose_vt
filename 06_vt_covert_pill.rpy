@@ -164,7 +164,7 @@ init -1 python:
     for _vt_lounge_db_name in ("database_teacher_discussion_options", "database_teaching_assistant_discussion_options"):
         if _vt_lounge_db_name in globals():
             _vt_lounge_db = globals()[_vt_lounge_db_name]
-            if not any(label == "vt_lounge_coffee_refill" for _cond, _text, label in _vt_lounge_db):
+            if not any(entry[-1] == "vt_lounge_coffee_refill" for entry in _vt_lounge_db):
                 _vt_lounge_db.append(_VT_LOUNGE_REFILL_ENTRY)
         else:
             renpy.log(f"VT MOD ERROR: {_vt_lounge_db_name} not found! Could not add vt_lounge_coffee_refill.")
