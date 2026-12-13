@@ -1,4 +1,5 @@
 default persistent.vt_baby_desire_scale = 1.0
+default persistent.vt_baby_desire_xp_multiplier = 1.0
 
 # VT MOD 
 
@@ -3674,6 +3675,13 @@ init -3 python:
     # in the ballpark of a deliberate dialogue choice (250,750), with typical ones smaller. Adjust
     # here to make creampies push pregnancy desire faster or slower.
     VT_BABY_DESIRE_XP_PER_POINT = 50
+    VT_BABY_DESIRE_XP_MULTIPLIERS = (0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0)
+
+    def vt_baby_desire_xp_multiplier():
+        value = getattr(persistent, "vt_baby_desire_xp_multiplier", None)
+        if value in VT_BABY_DESIRE_XP_MULTIPLIERS:
+            return float(value)
+        return 1.0
 
     def vt_handle_baby_desire(action_name: str, target_girl: Girl, creampie_type: str, *, vaginal_base_chance=0) -> None:
         """
@@ -3745,7 +3753,8 @@ init -3 python:
             # Route through the XP economy (modify_stat -> patched fix_stats levels + clamps it,
             # with the base level-up popup suppressed). The band thresholds below then read the
             # freshly-leveled 0-100 value.
-            target_girl.modify_stat("baby_desire", increase_amount * VT_BABY_DESIRE_XP_PER_POINT, hide_notification=True)
+            xp_award = increase_amount * VT_BABY_DESIRE_XP_PER_POINT * vt_baby_desire_xp_multiplier()
+            target_girl.modify_stat("baby_desire", xp_award, hide_notification=True)
 
             renpy.log(f"VT MOD: {target_girl.first_name}'s baby desire increased to {target_girl.baby_desire}")
             vt_fetish_notify(f"{target_girl.first_name}'s desire for pregnancy increased!", duration=2.0)

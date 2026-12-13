@@ -10,7 +10,7 @@
 #     screen_computer_menu.rpy:39-41).
 #   * It's SPOILER-GATED: the entry is only present while persistent
 #     .vt_cherry_tracker_enabled is on (default off). A toggle is registered in the
-#     base Settings menu via database_settings_options. Because the desktop re-syncs
+#     Cherry Settings panel via database_settings_options. Because the desktop re-syncs
 #     its icon grid from database_computer_buttons every time it opens, adding/removing
 #     the entry at init and on toggle is enough -- the icon appears/disappears live.
 #
@@ -42,27 +42,23 @@ init python:
         else:
             database_computer_buttons.pop("vt_cherry_tracker", None)
 
-    # Settings-menu icon. The settings grid (unlike the desktop) does NOT fit_image_to_size the
-    # icon, so we size it to fill the 125px slot ourselves. A DynamicDisplayable rebuilds it each
-    # render, so it tracks the toggle: full colour while enabled, greyscale while disabled. Built
-    # as a DynamicDisplayable so fit_image_to_size / desaturate_image resolve at render time (no
-    # init-order dependency on the utils module).
-    def _vt_ct_toggle_icon(st, at):
-        base = "_mods/content/elkrose_vt/extra_images/cherries_idle.png"
-        if getattr(persistent, "vt_cherry_tracker_enabled", False):
-            return fit_image_to_size(base, 125, 125), None
-        return fit_image_to_size(desaturate_image(base), 125, 125), None
+    def _vt_ct_settings_icon(st, at):
+        return fit_image_to_size(VT_CHERRY_TRACKER_BUTTON["icon"], 125, 125), None
+
+    def vt_ct_toggle_tracker():
+        persistent.vt_cherry_tracker_enabled = not getattr(persistent, "vt_cherry_tracker_enabled", False)
+        vt_ct_apply_desktop_icon()
 
     # Apply the persisted setting at load (runs after database_computer_buttons's init -4).
     vt_ct_apply_desktop_icon()
 
-    # Register the always-available Settings-menu toggle.
+    # Keep the existing tile key so the player's settings icon stays in its slot.
     if "vt_cherry_tracker_toggle" not in database_settings_options:
         database_settings_options["vt_cherry_tracker_toggle"] = {
-            "name": "Cherry Tracker",
-            "icon": DynamicDisplayable(_vt_ct_toggle_icon),
-            "label": "vt_toggle_cherry_tracker",
-            "tooltip": "Show or hide the Cherry Tracker app on the computer desktop.\n\nIt reveals pregnancy, birth control and attitude info for every girl and mother -- spoilery, so it is off by default.",
+            "name": "Cherry Settings",
+            "icon": DynamicDisplayable(_vt_ct_settings_icon),
+            "label": "vt_show_cherry_settings",
+            "tooltip": "Set Baby Desire XP from encounters and show or hide the Cherry Tracker.",
         }
 
     # --- Presentation-only label maps (categorical helper tokens -> display text) ---
@@ -197,16 +193,102 @@ label vt_show_cherry_tracker:
     jump show_computer_menu
 
 
-# Settings-menu toggle: flip the spoiler gate, sync the desktop icon, notify, return.
+# Retain the original settings label for saves that reference it.
 label vt_toggle_cherry_tracker:
     python:
-        persistent.vt_cherry_tracker_enabled = not getattr(persistent, "vt_cherry_tracker_enabled", False)
-        vt_ct_apply_desktop_icon()
+        vt_ct_toggle_tracker()
         if persistent.vt_cherry_tracker_enabled:
             renpy.notify("Cherry Tracker enabled -- its icon is now on the computer desktop.")
         else:
             renpy.notify("Cherry Tracker disabled -- its desktop icon is hidden.")
     jump show_settings_menu
+
+
+label vt_show_cherry_settings:
+    $ renpy.call_screen("vt_cherry_settings_menu", _layer="master")
+    jump show_settings_menu
+
+
+screen vt_cherry_settings_menu():
+    modal True
+    use base_computer_menu
+
+    $ _vt_rate = vt_baby_desire_xp_multiplier()
+    $ _vt_tracker = persistent.vt_cherry_tracker_enabled
+
+    imagebutton:
+        id "vt_ct_settings_close"
+        xalign 1.0
+        yalign 0.0
+        idle "gui/widgets/close.webp"
+        hover apply_brightness("gui/widgets/close.webp", 0.5)
+        action Return()
+        tooltip "Back to Settings"
+        if persistent.right_click_close:
+            keysym "mouseup_3"
+
+    frame:
+        background menu_background_dark
+        align (0.5, 0.44)
+        xsize 985
+        padding (30, 28)
+
+        vbox:
+            xfill True
+            spacing 20
+            text "Cherry Settings" font header_font size font_size_header color menu_text_color
+            add "gui/widgets/separator.webp" xysize (925, 3)
+
+            vbox:
+                spacing 10
+                text "Baby Desire XP from encounters" size font_size_large color menu_text_color
+                text "The multiplier applies to future XP awards across saves." size font_size_normal color menu_text_color
+                hbox:
+                    spacing 10
+                    for _vt_multiplier in VT_BABY_DESIRE_XP_MULTIPLIERS:
+                        textbutton ("%g×" % _vt_multiplier):
+                            id ("vt_ct_xp_%g" % _vt_multiplier)
+                            style "vt_ct_settings_button"
+                            text_style "vt_ct_settings_button_text"
+                            xminimum 105
+                            action SetField(persistent, "vt_baby_desire_xp_multiplier", _vt_multiplier)
+                            selected (_vt_rate == _vt_multiplier)
+                textbutton "Reset to 1×":
+                    id "vt_ct_xp_reset"
+                    style "vt_ct_settings_button"
+                    text_style "vt_ct_settings_button_text"
+                    action SetField(persistent, "vt_baby_desire_xp_multiplier", 1.0)
+                    sensitive (persistent.vt_baby_desire_xp_multiplier != 1.0)
+                    selected False
+
+            add "gui/widgets/separator.webp" xysize (925, 3)
+            hbox:
+                spacing 16
+                text "Cherry Tracker desktop app" size font_size_large color menu_text_color yalign 0.5
+                textbutton ("On" if _vt_tracker else "Off"):
+                    id "vt_ct_tracker_toggle"
+                    style "vt_ct_settings_button"
+                    text_style "vt_ct_settings_button_text"
+                    xminimum 115
+                    action Function(vt_ct_toggle_tracker)
+                    selected _vt_tracker
+                    tooltip "Show or hide the Cherry Tracker and its character details."
+
+
+style vt_ct_settings_button is button:
+    background menu_background_medium
+    hover_background menu_background_light
+    selected_background menu_background_light
+    padding (14, 8)
+    yminimum 52
+
+style vt_ct_settings_button_text is button_text:
+    color menu_text_color
+    insensitive_color menu_text_color_muted
+    selected_color menu_text_color_valid
+    size font_size_normal
+    xalign 0.5
+    yalign 0.5
 
 
 screen vt_cherry_tracker_menu():
