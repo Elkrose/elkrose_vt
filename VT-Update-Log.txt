@@ -1,5 +1,12 @@
 Virginal Tracker Mod
 
+1.1.11
+
+- Resolved #28 by adding a Baby Desire XP multiplier to Cherry Settings on the
+  in-game computer. Choose from 0.25x to 4x for future encounter XP awards
+  across saves. Reset restores the 1x default.
+- Moved the Cherry Tracker desktop toggle into Cherry Settings.
+
 1.1.10
 
 - Added Small Talk to phone calls and home visits for students, alumni and
