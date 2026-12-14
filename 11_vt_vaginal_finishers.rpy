@@ -335,11 +335,17 @@ label vt_finish_girl_reply(dialogtext):
     selected_girl.character "[dialogtext]"
     return
 
-label vt_direct_withdrawal:
+label vt_direct_withdrawal(_vt_compat_direct=True):
     call vt_withdrawal_finisher(additional_subtags=se_additional_webm_sub_tags, skip_descriptions=sex_skip_descriptions, skip_responses=sex_skip_responses)
     return
 
 label vt_vaginal_finisher(action_name=None, additional_subtags=None, skip_descriptions=False, skip_responses=False, _vt_finish_action="creampie_pussy"):
+    $ _vt_compat_base = {"action_name": action_name, "additional_subtags": additional_subtags, "skip_descriptions": skip_descriptions, "skip_responses": skip_responses}
+    $ _vt_compat_body_args = dict(_vt_compat_base, _vt_finish_action=_vt_finish_action)
+    call vt_action_compatibility_entry(vt_compat_entry_label(_vt_finish_action), "generic_action_" + _vt_finish_action, "vt_vaginal_finisher_body", _vt_compat_body_args, _vt_compat_base)
+    return
+
+label vt_vaginal_finisher_body(action_name=None, additional_subtags=None, skip_descriptions=False, skip_responses=False, _vt_finish_action="creampie_pussy"):
     $ _vt_finish_lines = vt_apply_owned_finish(_vt_finish_action, skip_descriptions, skip_responses, action_name)
     if action_name:
         $ media_helper.show_video(f"{_vt_finish_action}_{action_name}", selected_girl, sub_tags=additional_subtags, default_to=_vt_finish_action)
@@ -358,7 +364,7 @@ label vt_withdrawal_finisher(action_name=None, additional_subtags=None, skip_des
     call vt_vaginal_finisher(action_name=action_name, additional_subtags=additional_subtags, skip_descriptions=skip_descriptions, skip_responses=skip_responses, _vt_finish_action="cumshot_pussy")
     return
 
-label vt_direct_vaginal_buildup:
+label vt_direct_vaginal_buildup(_vt_compat_direct=True):
     # Preserve the optional local first-time presentation without requiring that WIP script.
     if renpy.has_label("vt_first_time_gate_vaginal") and selected_girl.hymen and selected_girl.first_time_pussy:
         $ _vt_optional_first_time_label = "vt_first_time_gate_vaginal"
@@ -368,6 +374,12 @@ label vt_direct_vaginal_buildup:
     return
 
 label vt_vaginal_buildup(additional_subtags=None, skip_descriptions=False, skip_responses=False, force_cum=False, ask_to_cum=False, force_orgasm=False, can_deny_orgasm=True, select_base_description=False):
+    $ _vt_compat_base = {"additional_subtags": additional_subtags, "skip_descriptions": skip_descriptions, "skip_responses": skip_responses, "force_cum": force_cum, "ask_to_cum": ask_to_cum, "force_orgasm": force_orgasm, "can_deny_orgasm": can_deny_orgasm}
+    $ _vt_compat_body_args = dict(_vt_compat_base, select_base_description=select_base_description)
+    call vt_action_compatibility_entry(vt_compat_entry_label("fuck_pussy"), "generic_action_fuck_pussy", "vt_vaginal_buildup_body", _vt_compat_body_args, _vt_compat_base)
+    return
+
+label vt_vaginal_buildup_body(additional_subtags=None, skip_descriptions=False, skip_responses=False, force_cum=False, ask_to_cum=False, force_orgasm=False, can_deny_orgasm=True, select_base_description=False):
     # The hook supplies insertion/first/repeat text once; the rest mirrors the base action.
     $ apply_action_impacts("fuck_pussy")
     $ media_helper.show_video("fuck_pussy", selected_girl, additional_subtags)

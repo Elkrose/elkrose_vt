@@ -42,7 +42,7 @@ init -2 python:
         for i, entry in enumerate(options):
             if entry[-1] == old_label:
                 new_requirements = entry[0].replace(f"'{old_label}'", f"'{new_label}'")
-                options[i] = (new_requirements,) + entry[1:-1] + (new_label,)
+                options[i] = (new_requirements, *entry[1:-1], new_label)
                 return True
         return False
 

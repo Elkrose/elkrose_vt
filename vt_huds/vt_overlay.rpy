@@ -63,7 +63,7 @@ init 100 python:
             vt_reset_sex_session()
         _prev = getattr(store, "_vt_prev_label_callback", None)
         if _prev is not None:
-            _prev(name, abnormal)
+            renpy.easy.run_callbacks(_prev, name, abnormal)
 
     if not getattr(store, "_vt_label_callback_installed", False):
         store._vt_prev_label_callback = config.label_callback

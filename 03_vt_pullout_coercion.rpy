@@ -528,7 +528,7 @@ default vt_orig_se_use_generic_ending = None
 
 # Direct SexAction continuation, reached only after its existing protection gate.
 # Match sex_creampie_pussy's arguments and return to the same action wrapper/cost owner.
-label vt_direct_creampie_pussy:
+label vt_direct_creampie_pussy(_vt_compat_direct=True):
     call vt_pullout_climax_gate(additional_subtags=se_additional_webm_sub_tags, skip_descriptions=sex_skip_descriptions, skip_responses=sex_skip_responses) from vt_direct_creampie_pussy_return
     return
 

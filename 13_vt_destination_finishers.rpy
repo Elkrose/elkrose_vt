@@ -90,6 +90,13 @@ init -3 python:
         return vt_booth_choice(girl, VT_DESTINATION_AFTERMATH[key])
 
 label vt_destination_finisher(destination, action_name=None, additional_subtags=None, skip_descriptions=False, skip_responses=False, _vt_exposure_agreed=False):
+    $ _vt_compat_action = VT_FINISH_ACTIONS[destination]
+    $ _vt_compat_base = {"action_name": action_name, "additional_subtags": additional_subtags, "skip_descriptions": skip_descriptions, "skip_responses": skip_responses}
+    $ _vt_compat_body_args = dict(_vt_compat_base, destination=destination, _vt_exposure_agreed=_vt_exposure_agreed)
+    call vt_action_compatibility_entry(vt_compat_entry_label(_vt_compat_action), "generic_action_" + _vt_compat_action, "vt_destination_finisher_body", _vt_compat_body_args, _vt_compat_base)
+    return
+
+label vt_destination_finisher_body(destination, action_name=None, additional_subtags=None, skip_descriptions=False, skip_responses=False, _vt_exposure_agreed=False):
     $ _vt_destination_notifications, _vt_destination_exposed = vt_apply_destination_finish(destination)
     $ vt_note_finish_closing(selected_girl, known_break=(_vt_destination_exposed and player.condom_active != "raw" and not vt_finish_perceived_contained(selected_girl, destination) and not _vt_exposure_agreed))
     $ renpy.retain_after_load()

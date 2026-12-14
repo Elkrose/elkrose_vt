@@ -7,11 +7,18 @@ from main_classes.girl.class_girl_ren import Girl
 init -3 python:
 """
 
+    def vt_resolve_menu_option_entry(entry):
+        # The hide rule, when present, is the first field after the requirement.
+        requirements, *optional_fields, caption, label = entry
+        filter_requirements = optional_fields[0] if optional_fields else "False"
+        return requirements, filter_requirements, caption, label
+
+
     def vt_repoint_menu_label(options, old_label, new_label):
-        # options: list of (..., label) tuples; repoints the entry whose last element == old_label
+        # Preserve the requirements, caption, and any other fields before the label.
         for i, entry in enumerate(options):
             if entry[-1] == old_label:
-                options[i] = entry[:-1] + (new_label,)
+                options[i] = (*entry[:-1], new_label)
                 return True
         return False
 
@@ -20,7 +27,7 @@ init -3 python:
     if "database_student_bathroom_options" in globals():
         original_database = database_student_bathroom_options
         marker_label = "vt_academy_bathroom_sex"
-        if not any(label == marker_label for condition, text, label in database_student_bathroom_options):
+        if not any(entry[-1] == marker_label for entry in database_student_bathroom_options):
             # Add small_talk_pregnancy
             database_student_bathroom_options.append(
                 ("'vt_academy_bathroom_sex' not in actions_already_done and ((not girl.wants_vaginal_condom) or (player.condom_active != 'raw' and (not player.condom_broke or not girl.aware_vaginal_condom)))", "Offer sex in one of the stalls", "vt_academy_bathroom_sex")
@@ -37,7 +44,7 @@ init -3 python:
     ## Check if database_small_talk_options exists before modifying it
     if "database_small_talk_options" in globals():
         marker_label = "vt_small_talk_pregnancy"
-        if not any(label == marker_label for condition, text, label in database_small_talk_options):
+        if not any(entry[-1] == marker_label for entry in database_small_talk_options):
             # The marker is not found, so it's safe to add our new options
 
             # Add vt_small_talk_pregnancy (covers condoms + birth control + pregnancy;

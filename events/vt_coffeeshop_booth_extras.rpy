@@ -134,9 +134,12 @@ init python:
         history = actions_already_done.get(girl.id, [])
         if "block_talking_coffee_shop" in history:
             return False
-        for condition, caption, label in database_coffee_shop_options:
-            if label == "coffee_shop_discussion_bathroom_quickie":
-                return requirements_met(condition, girl, {"girl": girl, "actions_already_done": history})
+        for entry in database_coffee_shop_options:
+            if entry[-1] == "coffee_shop_discussion_bathroom_quickie":
+                requirements, filter_requirements, _, _ = vt_resolve_menu_option_entry(entry)
+                context = {"girl": girl, "actions_already_done": history}
+                return (not requirements_met(filter_requirements, girl, context)
+                        and requirements_met(requirements, girl, context))
         return False
 
     def vt_coffee_booth_invitation_acceptance(girl):
