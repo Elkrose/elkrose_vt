@@ -1,5 +1,18 @@
 Virginal Tracker Mod
 
+1.1.13
+
+- Aligned the Cherry Tracker with character hover cards and kept its icons
+  available when moving the cursor from the character onto the tracker.
+- Aligned the Exam Conclusion trackers with their student cards for one,
+  two, or three students.
+- Corrected Cherry Tracker placement in CA 0.65 beta character overviews
+  and Computer Review so character details and weekly reports stay readable.
+- Updated the CA 0.65 beta home-visit phone screen to show vertical trackers
+  beside the selected family's portraits.
+- Fixed a crash when saving during Small Talk in CA 0.65 beta.
+- Restored loading of older 0.6107b saves when upgrading to the 0.65 beta.
+
 1.1.12
 
 - Fixed a label-routing regression in VT's buildup and finishers.

@@ -75,6 +75,283 @@ transform vt_appear_after_popup:
     pause 0.5
     alpha 1.0
 
+init python:
+    from functools import partial as _vt_partial
+    from time import monotonic as _vt_monotonic
+
+    _VT_HOVER_CHERRY_KEY = "elkrose_vt.hover_cherry"
+    _VT_HOVER_CHERRY_GRACE = 0.9
+
+    def _vt_rendered_panel_bounds(displayable, fitter, x=0, y=0):
+        if getattr(displayable, "atl", None) is fitter:
+            width, height = displayable.render_size
+            return x, y, width, height
+
+        for child, (dx, dy) in zip(getattr(displayable, "children", ()), getattr(displayable, "offsets", ())):
+            bounds = _vt_rendered_panel_bounds(child, fitter, x + dx, y + dy)
+            if bounds is not None:
+                return bounds
+
+        return None
+
+    def _vt_place_panel_cherry(screen_name, transform_name, trans, st, at):
+        screen = renpy.get_screen(screen_name)
+        if screen is None:
+            trans.alpha = 0.0
+            return
+
+        # Use the base panel's rendered offsets, including its parent padding.
+        screen_width, screen_height = config.screen_width, config.screen_height
+        renpy.render(screen, screen_width, screen_height, st, at)
+        panel_transform = getattr(store, transform_name)
+        bounds = _vt_rendered_panel_bounds(screen.child, panel_transform.atl)
+        if bounds is None:
+            trans.alpha = 0.0
+            return
+
+        panel_x, panel_y, _, panel_height = bounds
+        row_width, row_height = renpy.render(trans.child, screen_width, screen_height, st, at).get_size()
+        margin = getattr(store, "tooltip_edge_margin", 0)
+        gap = 4
+        x = max(margin, min(panel_x, screen_width - margin - row_width))
+        y = panel_y + panel_height + gap
+        if y + row_height > screen_height - margin:
+            y = max(margin, panel_y - gap - row_height)
+
+        trans.pos = (int(x), int(y))
+        trans.anchor = (0, 0)
+        trans.alpha = 1.0
+
+
+    def _vt_hover_cherry_target(tooltip, blocked):
+        if renpy.predicting():
+            return None, False
+
+        # Session state only. A new interaction location or a detail popup releases the hover.
+        context = renpy.game.context()
+        owner = (id(context), context.current)
+        hover = renpy.session.get(_VT_HOVER_CHERRY_KEY)
+        if blocked or (hover is not None and hover["owner"] != owner):
+            renpy.session.pop(_VT_HOVER_CHERRY_KEY, None)
+            hover = None
+        if blocked:
+            return None, False
+
+        now = _vt_monotonic()
+        if isinstance(tooltip, Girl):
+            if hover is None or hover["girl"] is not tooltip:
+                hover = {"owner": owner, "girl": tooltip, "since": now,
+                         "position": None, "inside": False, "deadline": None}
+                renpy.session[_VT_HOVER_CHERRY_KEY] = hover
+            hover["deadline"] = None
+            return tooltip, False
+
+        if hover is None:
+            return None, False
+        if hover["inside"]:
+            return hover["girl"], False
+        if hover["position"] is None or now - hover["since"] < persistent.tooltip_fade_in_delay:
+            renpy.session.pop(_VT_HOVER_CHERRY_KEY, None)
+            return None, False
+
+        if hover["deadline"] is None:
+            hover["deadline"] = now + _VT_HOVER_CHERRY_GRACE
+        return hover["girl"], True
+
+    def _vt_hover_cherry_pointer(girl, inside):
+        hover = renpy.session.get(_VT_HOVER_CHERRY_KEY)
+        if hover is not None and hover["girl"] is girl:
+            hover["inside"] = inside
+            hover["deadline"] = None
+            renpy.restart_interaction()
+
+    def _vt_expire_hover_cherry():
+        hover = renpy.session.get(_VT_HOVER_CHERRY_KEY)
+        if hover is not None and hover["deadline"] is not None and _vt_monotonic() >= hover["deadline"]:
+            renpy.session.pop(_VT_HOVER_CHERRY_KEY, None)
+            renpy.restart_interaction()
+
+    def _vt_place_hover_cherry(girl, trans, st, at):
+        hover = renpy.session.get(_VT_HOVER_CHERRY_KEY)
+        if hover is None or hover["girl"] is not girl:
+            trans.alpha = 0.0
+            return
+
+        # Keep the last visible anchor when a tracker icon takes focus from the girl.
+        if GetTooltip() is girl:
+            # The older tooltip uses the fade transform on its positioned frame.
+            transform_name = "tooltip_fit_in_window"
+            if getattr(getattr(store, transform_name, None), "atl", None) is None:
+                transform_name = "tooltip_fade_in"
+            _vt_place_panel_cherry("tooltip_overlay", transform_name, trans, st, at)
+            if trans.alpha:
+                hover["position"] = trans.pos
+
+        trans.alpha = 0.0 if hover["position"] is None else 1.0
+        if hover["position"] is not None:
+            trans.pos = hover["position"]
+            trans.anchor = (0, 0)
+
+
+    def _vt_rendered_windows(displayable, x=0, y=0):
+        if isinstance(displayable, renpy.display.viewport.Viewport):
+            return
+        if isinstance(displayable, renpy.display.layout.Window) and displayable.window_size[1]:
+            yield displayable, x, y
+
+        for child, (dx, dy) in zip(getattr(displayable, "children", ()), getattr(displayable, "offsets", ())):
+            yield from _vt_rendered_windows(child, x + dx, y + dy)
+
+    def _vt_place_exam_outro_cherry(card_index, count, trans, st, at):
+        screen = renpy.get_screen("exam_outro_screen", layer="master")
+        trans.alpha = 0.0
+        trans.events = False
+        if screen is None:
+            return
+
+        width, height = config.screen_width, config.screen_height
+        renpy.render(screen, width, height, st, at)
+        # Only the student report cards are tall, narrow frames outside the homework viewports.
+        cards = [(x, y) for card, x, y in _vt_rendered_windows(screen.child)
+                 if card.window_size[0] < width / 2 and card.window_size[1] >= height * 0.8]
+        if len(cards) != count:
+            return
+
+        x, y = cards[card_index]
+        trans.pos = (int(x + 56), int(y + 25))
+        trans.anchor = (0, 0)
+        trans.alpha = 1.0
+        trans.events = True
+
+    def _vt_is_portrait_stack(column, size):
+        if getattr(column, "default_layout", None) != "vertical" or not column.children or not column.offsets:
+            return False
+        portrait = column.children[0]
+        return (getattr(portrait, "default_layout", None) == "fixed" and size
+                and portrait.style.xmaximum == portrait.style.ymaximum == size)
+
+    def _vt_review_cherry_area(displayable, st, at):
+        for panel, panel_x, panel_y in _vt_rendered_windows(displayable):
+            row = panel.child
+            if getattr(row, "default_layout", None) != "horizontal" or len(row.offsets) < 2:
+                continue
+            column = row.children[0]
+            if getattr(column, "default_layout", None) != "vertical":
+                continue
+
+            # The first column holds the portrait and identity; the report begins at the next column.
+            for portrait_row, (portrait_x, portrait_y) in zip(column.children, column.offsets):
+                if getattr(portrait_row, "default_layout", None) != "horizontal" or not portrait_row.offsets:
+                    continue
+                stack = portrait_row.children[-1]
+                if not _vt_is_portrait_stack(stack, portrait_row.style.ymaximum):
+                    continue
+
+                row_x, row_y = panel.offsets[0]
+                column_x, column_y = row.offsets[0]
+                stack_x, stack_y = portrait_row.offsets[-1]
+                left = column_x + portrait_x + stack_x
+                available_width = row.offsets[1][0] - left - (row.style.spacing or 0)
+                if available_width <= 0:
+                    continue
+                last_line = renpy.render(stack.children[-1], int(available_width), config.screen_height, st, at)
+                identity_bottom = (panel_y + row_y + column_y + portrait_y + stack_y
+                                   + stack.offsets[-1][1] + last_line.get_size()[1])
+                return panel_x + row_x + left, available_width, identity_bottom, panel_y + panel.window_size[1]
+
+        return None
+
+    def _vt_place_review_cherry(trans, st, at):
+        screen = renpy.get_screen("girl_review_menu", layer="master")
+        trans.alpha = 0.0
+        trans.events = False
+        if screen is None:
+            return
+
+        width, height = config.screen_width, config.screen_height
+        renpy.render(screen, width, height, st, at)
+        area = _vt_review_cherry_area(screen.child, st, at)
+        if area is None:
+            return
+
+        x, available_width, identity_bottom, panel_bottom = area
+        row_width, row_height = renpy.render(trans.child, width, height, st, at).get_size()
+        gap = 4
+        zoom = min(1.0, available_width / row_width, (panel_bottom - identity_bottom - 2 * gap) / row_height)
+        if zoom <= 0:
+            return
+
+        trans.zoom = zoom
+        trans.pos = (int(x + (available_width - row_width * zoom) / 2), int(identity_bottom + gap))
+        trans.anchor = (0, 0)
+        trans.alpha = 1.0
+        trans.events = True
+
+    def _vt_phone_portrait_rails(displayable, x=0, y=0, card_bottom=None):
+        if isinstance(displayable, renpy.display.viewport.Viewport):
+            return
+        if isinstance(displayable, renpy.display.layout.Window) and displayable.window_size[1]:
+            card_bottom = y + displayable.window_size[1]
+
+        placed = list(zip(getattr(displayable, "children", ()), getattr(displayable, "offsets", ())))
+        # The native portrait row contains the optional icon stack and a column
+        # whose first child is the square portrait. Ignore the contact grid.
+        if getattr(displayable, "default_layout", None) == "horizontal" and 1 <= len(placed) <= 2:
+            column, (column_x, column_y) = placed[-1]
+            size = displayable.style.ymaximum
+            if _vt_is_portrait_stack(column, size):
+                portrait_x = column_x + column.offsets[0][0]
+                portrait_y = column_y + column.offsets[0][1]
+                if len(placed) == 2:
+                    icons, (rail_x, rail_y) = placed[0]
+                else:
+                    # With no stock buttons the centered portrait leaves a narrow gutter.
+                    icons, rail_x, rail_y = None, 0, portrait_y
+                rail_top = y + rail_y
+                portrait_height = portrait_y + size - rail_y
+                available_height = portrait_height
+                if icons is not None and card_bottom is not None:
+                    # The rail stays clear beside the name and stats below the portrait.
+                    available_height = card_bottom - rail_top - 8
+                yield x + rail_x, rail_top, portrait_x - rail_x, portrait_height, available_height, icons
+                return
+
+        for child, (dx, dy) in placed:
+            yield from _vt_phone_portrait_rails(child, x + dx, y + dy, card_bottom)
+
+    def _vt_place_phone_cherry(panel_index, trans, st, at):
+        screen = renpy.get_screen("home_visit_call_menu", layer="master")
+        trans.alpha = 0.0
+        trans.events = False
+        if screen is None:
+            return
+
+        screen_width, screen_height = config.screen_width, config.screen_height
+        renpy.render(screen, screen_width, screen_height, st, at)
+        rails = sorted(_vt_phone_portrait_rails(screen.child), key=lambda rail: rail[1])
+        if len(rails) != 2:
+            return
+
+        x, y, width, portrait_height, available_height, icons = rails[panel_index]
+        if icons is not None:
+            width, buttons_height = renpy.render(icons, int(width), int(portrait_height), st, at).get_size()
+            offset = buttons_height + (icons.style.spacing or 0)
+        else:
+            offset = 0
+
+        column_width, column_height = renpy.render(trans.child, screen_width, screen_height, st, at).get_size()
+        available_width = width if icons is not None else width - 2
+        zoom = min(1.0, available_width / column_width, (available_height - offset) / column_height)
+        if zoom <= 0:
+            return
+
+        trans.zoom = zoom
+        trans.pos = (int(x + (width - column_width * zoom) / 2), int(y + offset))
+        trans.anchor = (0, 0)
+        trans.alpha = 1.0
+        trans.events = True
+
+
 screen vt_cherry_overlay():
     zorder 50
     modal False
@@ -88,14 +365,15 @@ screen vt_cherry_overlay():
         $ _vt_qo = renpy.get_screen("girl_quick_overview")
         $ _vt_qo_girl = _vt_qo.scope.get("girl") if _vt_qo else None
         if _vt_qo_girl:
-            # Absolute positions — tuned per layout variant (Events frame changes popup geometry)
-            if _vt_qo_girl.events:
-                $ _vt_qo_yoffset = 450
+            if renpy.has_screen("girl_sub_screen_info_and_stats"):
+                fixed at vt_appear_after_popup, Transform(function=_vt_partial(_vt_place_panel_cherry, "girl_quick_overview", "center_appear")):
+                    fit_first True
+                    use cherry_window_row(girl=_vt_qo_girl, position="tooltip", border_color="#664444", border_size=2, icon_size=36) id "vt_qo_cherry"
             else:
-                $ _vt_qo_yoffset = 480
-
-            fixed at vt_appear_after_popup:
-                use cherry_window_row(girl=_vt_qo_girl, position="tooltip", xoffset=343, yoffset=_vt_qo_yoffset, border_color="#664444", border_size=2, icon_size=36) id "vt_qo_cherry"
+                # The older popup has a distinct Events layout.
+                $ _vt_qo_yoffset = 450 if _vt_qo_girl.events else 480
+                fixed at vt_appear_after_popup:
+                    use cherry_window_row(girl=_vt_qo_girl, position="tooltip", xoffset=343, yoffset=_vt_qo_yoffset, border_color="#664444", border_size=2, icon_size=36) id "vt_qo_cherry"
 
     # Exam classroom
     elif renpy.get_screen("exam_menu", layer="master"):
@@ -109,7 +387,9 @@ screen vt_cherry_overlay():
     elif renpy.get_screen("exam_outro_screen", layer="master"):
         $ _vt_eo_girls = exam_manager.girls_in_exam.get("player", []) + exam_manager.girls_who_left_early
         for _vt_eo_i, _vt_eo_girl in enumerate(_vt_eo_girls):
-            use cherry_window_column(girl=_vt_eo_girl, position="exam_outro", xoffset=76+_vt_eo_i*625, yoffset=120, border_color="#664444", border_size=2, icon_size=25) id "vt_eo_cherry_{}".format(_vt_eo_i)
+            fixed at Transform(function=_vt_partial(_vt_place_exam_outro_cherry, _vt_eo_i, len(_vt_eo_girls))):
+                fit_first True
+                use cherry_window_column(girl=_vt_eo_girl, position="exam_outro", border_color="#664444", border_size=2, icon_size=25) id "vt_eo_cherry_{}".format(_vt_eo_i)
 
     elif renpy.get_screen("sex_interaction_menu", layer="master"):
         if _vt_girl:
@@ -129,20 +409,34 @@ screen vt_cherry_overlay():
 
     elif renpy.get_screen("girl_review_menu", layer="master"):
         if _vt_girl:
-            use cherry_window_row(girl=_vt_girl, position="girl_review", border_color="#664444", border_size=2, icon_size=32) id "vt_gr_cherry"
+            if renpy.has_screen("girl_sub_screen_info_and_stats"):
+                fixed at Transform(function=_vt_place_review_cherry):
+                    fit_first True
+                    use cherry_window_row(girl=_vt_girl, position="tooltip", border_color="#664444", border_size=1, icon_size=20, vertical_padding=1) id "vt_gr_cherry"
+            else:
+                use cherry_window_row(girl=_vt_girl, position="girl_review", border_color="#664444", border_size=2, icon_size=32) id "vt_gr_cherry"
 
     elif renpy.get_screen("home_visit_call_menu", layer="master"):
-        $ _vt_hv_girls = getattr(store, "callable_girls", [])
-        $ _vt_hv_per   = getattr(store, "home_visit_per_page", 9)
-        $ _vt_hv_page  = getattr(store, "home_visit_page", 0)
-        $ _vt_hv_slice = _vt_hv_girls[_vt_hv_page * _vt_hv_per : _vt_hv_page * _vt_hv_per + _vt_hv_per]
-        for _vt_hv_i, _vt_hv_girl in enumerate(_vt_hv_slice):
-            $ _vt_hv_cx = 22 + (_vt_hv_i % 3) * 630   # card left edge
-            $ _vt_hv_cy = 95 + (_vt_hv_i // 3) * 325  # card top edge
-            use cherry_window_row(girl=_vt_hv_girl.mother, position="tooltip", xoffset=_vt_hv_cx + 77, yoffset=_vt_hv_cy + 112, border_color="#664444", border_size=1, icon_size=18) id "vt_hv_m_{}".format(_vt_hv_i)
-            # Daughter's widget runs as a column down the far-right edge of the card so
-            # it clears the base-game status text (grades / grace / "Currently at ...").
-            use cherry_window_column(girl=_vt_hv_girl, position="call_menu", xoffset=_vt_hv_cx + 575, yoffset=_vt_hv_cy + 112, border_color="#664444", border_size=1, icon_size=16) id "vt_hv_d_{}".format(_vt_hv_i)
+        if renpy.has_screen("home_visit_search_input"):
+            if isinstance(_vt_girl, Girl) and getattr(_vt_girl, "mother", None) is not None:
+                $ _vt_hv_pair = (_vt_girl.mother, _vt_girl) if home_visit_show_mothers else (_vt_girl, _vt_girl.mother)
+                for _vt_hv_panel, _vt_hv_person in enumerate(_vt_hv_pair):
+                    $ _vt_hv_frame_width = None if _vt_hv_person.expelled or _vt_hv_person.left_academy else 50
+                    fixed at Transform(function=_vt_partial(_vt_place_phone_cherry, _vt_hv_panel)):
+                        fit_first True
+                        use cherry_window_column(girl=_vt_hv_person, position="call_menu", border_color="#664444", border_size=1, icon_size=26, icon_spacing=4, frame_width=_vt_hv_frame_width) id "vt_hv_selected_{}".format(_vt_hv_panel)
+        else:
+            $ _vt_hv_girls = getattr(store, "callable_girls", [])
+            $ _vt_hv_per   = getattr(store, "home_visit_per_page", 9)
+            $ _vt_hv_page  = getattr(store, "home_visit_page", 0)
+            $ _vt_hv_slice = _vt_hv_girls[_vt_hv_page * _vt_hv_per : _vt_hv_page * _vt_hv_per + _vt_hv_per]
+            for _vt_hv_i, _vt_hv_girl in enumerate(_vt_hv_slice):
+                $ _vt_hv_cx = 22 + (_vt_hv_i % 3) * 630   # card left edge
+                $ _vt_hv_cy = 95 + (_vt_hv_i // 3) * 325  # card top edge
+                use cherry_window_row(girl=_vt_hv_girl.mother, position="tooltip", xoffset=_vt_hv_cx + 77, yoffset=_vt_hv_cy + 112, border_color="#664444", border_size=1, icon_size=18) id "vt_hv_m_{}".format(_vt_hv_i)
+                # Daughter's widget runs as a column down the far-right edge of the card so
+                # it clears the base-game status text (grades / grace / "Currently at ...").
+                use cherry_window_column(girl=_vt_hv_girl, position="call_menu", xoffset=_vt_hv_cx + 575, yoffset=_vt_hv_cy + 112, border_color="#664444", border_size=1, icon_size=16) id "vt_hv_d_{}".format(_vt_hv_i)
 
     elif renpy.get_screen("choice") and isinstance(_vt_girl, Girl) and renpy.get_screen("girl_hud"):
         # On the home-visit mother discussion the player is talking to the mother,
@@ -158,11 +452,16 @@ screen vt_cherry_overlay():
     if renpy.get_screen("player_hud"):
         use hud_condom_cherry(position="top_right", icon_size=32) id "vt_ph_condom"
 
-    if isinstance(_vt_tooltip, Girl):
-        $ _tt_mx, _tt_my = renpy.get_mouse_pos()
-        # Mirror the base tooltip xpos (screen_tooltip_overlay.rpy) + its frame's +6 padding, so the
-        # cherry box stays left-justified with the popup.
-        $ _tt_xoffset = max(min(int(_tt_mx), 1920 - max_tooltip_width), 5) + 6
-        $ _tt_yoffset = int(1080 * 0.15) + 478
-        fixed at tooltip_fade_in:
-            use cherry_window_row(girl=_vt_tooltip, position="tooltip", xoffset=_tt_xoffset, yoffset=_tt_yoffset, border_color="#664444", border_size=2, icon_size=36) id "vt_tt_cherry"
+    $ _vt_hover_blocked = renpy.get_screen("girl_quick_overview") or renpy.get_screen("vtmod_ui") or not renpy.get_screen("tooltip_overlay")
+    $ _vt_hover_girl, _vt_hover_expires = _vt_hover_cherry_target(_vt_tooltip, _vt_hover_blocked)
+    if _vt_hover_girl is not None:
+        fixed at tooltip_fade_in, Transform(function=_vt_partial(_vt_place_hover_cherry, _vt_hover_girl)):
+            fit_first True
+            use cherry_window_row(girl=_vt_hover_girl, position="tooltip", border_color="#664444", border_size=2, icon_size=36) id "vt_tt_cherry"
+            mousearea:
+                area (0, 0, 1.0, 1.0)
+                hovered Function(_vt_hover_cherry_pointer, _vt_hover_girl, True, _update_screens=False)
+                unhovered Function(_vt_hover_cherry_pointer, _vt_hover_girl, False, _update_screens=False)
+                id "vt_tt_area_{}".format(_vt_hover_girl.id)
+        if _vt_hover_expires:
+            timer 0.1 repeat True action Function(_vt_expire_hover_cherry, _update_screens=False)
