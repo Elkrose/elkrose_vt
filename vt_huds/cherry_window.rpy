@@ -673,7 +673,7 @@ screen cherry_window(girl=None, position="center", xoffset=0, yoffset=0, border_
                                     action NullAction()
                                     tooltip f"{{color={menu_text_color_valid}}}{vt_prenatal_status(girl)}{{/color}}"
 
-screen cherry_window_row(girl=None, position="center", xoffset=0, yoffset=0, border_color="#FFFFFF", border_size=2, current_day=None, icon_size=50):
+screen cherry_window_row(girl=None, position="center", xoffset=0, yoffset=0, border_color="#FFFFFF", border_size=2, current_day=None, icon_size=50, vertical_padding=5):
     $ girl = girl
 
     # Determine positioning values directly
@@ -753,7 +753,7 @@ screen cherry_window_row(girl=None, position="center", xoffset=0, yoffset=0, bor
                 yalign 0.0
                 xanchor 0.5
                 yanchor 0.0
-                padding (5, 5, 5, 5)
+                padding (5, vertical_padding, 5, vertical_padding)
                 background Frame("_mods/content/elkrose_vt/extra_images/Cherry_Background.png", xborder=1, yborder=1, xzoom=0.199, yzoom=0.201)
 
                 hbox:
@@ -1020,7 +1020,7 @@ screen cherry_window_row(girl=None, position="center", xoffset=0, yoffset=0, bor
                                 action NullAction()
                                 tooltip f"{{color={menu_text_color_valid}}}{vt_prenatal_status(girl)}{{/color}}"
 
-screen cherry_window_column(girl=None, position="center", xoffset=0, yoffset=0, border_color="#FFFFFF", border_size=2, current_day=None, icon_size=50):
+screen cherry_window_column(girl=None, position="center", xoffset=0, yoffset=0, border_color="#FFFFFF", border_size=2, current_day=None, icon_size=50, icon_spacing=5, frame_width=None):
     $ girl = girl
 
     # Determine positioning values directly
@@ -1056,9 +1056,9 @@ screen cherry_window_column(girl=None, position="center", xoffset=0, yoffset=0, 
         $ yanchor_val = 0.0
         $ yoffset = 9
 
-    # 9 icons + 8 gaps (spacing 5) + content padding (5 each side) = symmetric box
-    $ _frame_h = 9 * icon_size + 8 * 5 + 5 * 2 + border_size * 2
-    $ _frame_w = icon_size + 5 * 2 + border_size * 2
+    # 9 icons, 8 gaps, and content padding of 5 pixels on each side.
+    $ _frame_h = 9 * icon_size + 8 * icon_spacing + 5 * 2 + border_size * 2
+    $ _frame_w = frame_width if frame_width is not None else icon_size + 5 * 2 + border_size * 2
 
     #Single frame with proper sizing and border
     frame:
@@ -1090,7 +1090,7 @@ screen cherry_window_column(girl=None, position="center", xoffset=0, yoffset=0, 
 
                 vbox:
                     ysize (_frame_h - border_size * 2 - 5 * 2)
-                    spacing 5
+                    spacing icon_spacing
                     xsize icon_size
                     xalign 0.5
                     yalign 0.5

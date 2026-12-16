@@ -5436,12 +5436,36 @@ init 999 python:
     renpy.invoke_in_new_context(register_compatibility, 0.1)
     print("VT MOD: Scheduled compatibility update (recursion-safe)")
 
-    # CRITICAL for mid-save installs: the init-time run above sees the *fresh* academy
-    # (before any save is loaded). Re-run the backfill on every load so the *loaded*
-    # save's girls get the attributes too. (Base game has no compatibility_updates hook.)
+    # Backfill the loaded characters, including saves created before VT was installed.
     def vt_after_load_backfill():
         renpy.store._vt_retry_count = 0
         vt_add_missing_attributes()
 
-    if vt_after_load_backfill not in config.after_load_callbacks:
+    if callable(globals().get("migrate_girl_rosters")) and isinstance(globals().get("compatibility_updates"), list):
+        # CA 0.65 converts older rosters inside its after_load label, after Ren'Py callbacks.
+        if vt_after_load_backfill not in compatibility_updates:
+            compatibility_updates.append(vt_after_load_backfill)
+
+        def _vt_restore_legacy_girl_configs():
+            manager = getattr(globals().get("academy"), "girl_manager", None)
+            if isinstance(getattr(manager, "girls", None), list) and not generated_girl_configs:
+                # Older saves lack the beta's generated configs. The base content refresh needs them.
+                set_loaded_girls()
+                generate_loaded_girl_configs()
+
+        if _vt_restore_legacy_girl_configs not in config.after_load_callbacks:
+            config.after_load_callbacks.append(_vt_restore_legacy_girl_configs)
+    elif vt_after_load_backfill not in config.after_load_callbacks:
         config.after_load_callbacks.append(vt_after_load_backfill)
+
+
+init 999 python hide:
+    if callable(globals().get("migrate_girl_rosters")):
+        from builtins import dict as plain_dict
+
+        # Compiled requirements are process-local. A rollback-aware dictionary can put
+        # code objects into the save log when a menu populates the cache.
+        namespace = getattr(requirements_met, "__globals__", {})
+        cache = namespace.get("compiled_requirements")
+        if isinstance(cache, renpy.revertable.RevertableDict):
+            namespace["compiled_requirements"] = plain_dict(cache)
