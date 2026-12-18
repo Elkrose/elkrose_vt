@@ -1,5 +1,11 @@
 Virginal Tracker Mod
 
+1.1.14
+
+- Fixed the Exam Conclusion Cherry Tracker overlapping clothing menus and
+  the 0.65 beta homework and punishment menus. The trackers reappear when
+  the menus close.
+
 1.1.13
 
 - Aligned the Cherry Tracker with character hover cards and kept its icons
