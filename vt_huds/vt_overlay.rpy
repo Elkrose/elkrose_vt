@@ -385,11 +385,16 @@ screen vt_cherry_overlay():
             use cherry_window_row(girl=_vt_girl, position="top", yoffset=100, border_color="#664444", border_size=2, icon_size=36) id "vt_ea_cherry"
 
     elif renpy.get_screen("exam_outro_screen", layer="master"):
-        $ _vt_eo_girls = exam_manager.girls_in_exam.get("player", []) + exam_manager.girls_who_left_early
-        for _vt_eo_i, _vt_eo_girl in enumerate(_vt_eo_girls):
-            fixed at Transform(function=_vt_partial(_vt_place_exam_outro_cherry, _vt_eo_i, len(_vt_eo_girls))):
-                fit_first True
-                use cherry_window_column(girl=_vt_eo_girl, position="exam_outro", border_color="#664444", border_size=2, icon_size=25) id "vt_eo_cherry_{}".format(_vt_eo_i)
+        # Native class-end pickers own the screen until dismissed.
+        if not any(renpy.get_screen(name) for name in (
+            "set_stolen_clothing_types", "steal_clothing_selection_screen",
+            "girl_homework_assignment_menu", "after_class_punishment_selection_screen"
+        )):
+            $ _vt_eo_girls = exam_manager.girls_in_exam.get("player", []) + exam_manager.girls_who_left_early
+            for _vt_eo_i, _vt_eo_girl in enumerate(_vt_eo_girls):
+                fixed at Transform(function=_vt_partial(_vt_place_exam_outro_cherry, _vt_eo_i, len(_vt_eo_girls))):
+                    fit_first True
+                    use cherry_window_column(girl=_vt_eo_girl, position="exam_outro", border_color="#664444", border_size=2, icon_size=25) id "vt_eo_cherry_{}".format(_vt_eo_i)
 
     elif renpy.get_screen("sex_interaction_menu", layer="master"):
         if _vt_girl:
