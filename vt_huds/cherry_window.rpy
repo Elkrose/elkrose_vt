@@ -673,6 +673,84 @@ screen cherry_window(girl=None, position="center", xoffset=0, yoffset=0, border_
                                     action NullAction()
                                     tooltip f"{{color={menu_text_color_valid}}}{vt_prenatal_status(girl)}{{/color}}"
 
+init python:
+    VT_CHERRY_PREFERENCE_DETAILS = {
+        "oral": ("No idea if she wants condom for Oral.", "her belly"),
+        "body": ("No idea if she wants condom for Body.", None),
+        "anal": ("No idea if she wants condom for Anal.", "her ass"),
+        "vaginal": ("No idea if she uses condoms for vaginal sex.", "her womb"),
+    }
+
+    def _vt_cherry_preference_status(girl, slot):
+        images = "_mods/content/elkrose_vt/extra_images/"
+        label = slot.capitalize()
+        unknown_tooltip, location = VT_CHERRY_PREFERENCE_DETAILS[slot]
+        if not getattr(girl, f"player_knows_{slot}_condom", False):
+            return images + "nocondom.png", unknown_tooltip
+
+        if vt_condom_now(girl, slot):
+            tooltip = f"{{color=#ff0000}}Wants Condom for {label}!{{/color}}"
+            return images + "condom_premium50.png", tooltip
+
+        if location is not None:
+            amount = getattr(girl, f"{slot}_cum", 0) or 0
+            if amount > 0:
+                units = "units" if amount > 1 else "unit"
+                tooltip = (
+                    f"{{color={menu_text_color_valid}}} Has {amount} {units} "
+                    f"of cum in {location}!{{/color}}"
+                )
+                return images + "cumcherries_idle.png", tooltip
+
+        tooltip = f"{{color={menu_text_color_valid}}}Likes the risk during {label}!{{/color}}"
+        return images + "cherries_idle.png", tooltip
+
+
+# Shared preference indicator for the compact tracker and Cherry Info.
+screen vt_cherry_preference_icon(icon_path, tooltip_text, label_text, icon_size=50, full_labels=False):
+    vbox:
+        xsize icon_size
+        xalign 0.0
+        spacing (4 if full_labels else 0)
+
+        fixed:
+            xysize (icon_size, icon_size)
+            xalign 0.5
+            imagebutton:
+                focus_mask True
+                xalign 0.5
+                yalign 0.5
+                idle fit_image_to_size(icon_path, icon_size, icon_size)
+                action NullAction()
+                tooltip tooltip_text
+            if not full_labels:
+                text label_text[0]:
+                    align (0.5, 0.5)
+                    size max(7, int(icon_size * 0.55))
+                    color "#FFFFFFAA"
+                    outlines [(max(1, icon_size // 14), "#000000AA", 0, 0)]
+
+        if full_labels:
+            fixed:
+                xysize (icon_size, 20)
+                text label_text:
+                    xsize (icon_size + 20)
+                    xalign 0.5
+                    text_align 0.5
+                    size 15
+
+
+screen vt_cherry_preference_icons(girl, icon_size=50, icon_spacing=5, full_labels=False):
+    hbox:
+        xsize (4 * icon_size + 3 * icon_spacing)
+        spacing icon_spacing
+        xalign 0.0
+
+        for slot in ("oral", "body", "anal", "vaginal"):
+            $ icon_path, tooltip_text = _vt_cherry_preference_status(girl, slot)
+            use vt_cherry_preference_icon(icon_path, tooltip_text, slot.capitalize(), icon_size, full_labels)
+
+
 screen cherry_window_row(girl=None, position="center", xoffset=0, yoffset=0, border_color="#FFFFFF", border_size=2, current_day=None, icon_size=50, vertical_padding=5):
     $ girl = girl
 
@@ -838,159 +916,7 @@ screen cherry_window_row(girl=None, position="center", xoffset=0, yoffset=0, bor
                             action NullAction()
                             tooltip ss_tt_vag
 
-                    #Oral Status
-                    vbox:
-                        xsize icon_size
-                        xalign 0.0
-
-                        $ oralimg = "_mods/content/elkrose_vt/extra_images/nocondom.png"
-                        $ oraltt = "No idea if she uses condoms for oral sex."
-                        if girl.player_knows_oral_condom:
-                            if vt_condom_now(girl, "oral"):
-                                $ oralimg = "_mods/content/elkrose_vt/extra_images/condom_premium50.png"
-                                $ oraltt =  f"{{color=#ff0000}}Wants Condom for Oral!{{/color}}"
-                            else:
-                                $ oralimg = "_mods/content/elkrose_vt/extra_images/cherries_idle.png"
-                                $ oraltt =  f"{{color={menu_text_color_valid}}}Likes the risk during Oral!{{/color}}"
-                                if girl.oral_cum > 0:
-                                    $ cumtextfix = "unit"
-                                    if girl.oral_cum>1:
-                                        $ cumtextfix = "units"
-                                    $ oralimg = "_mods/content/elkrose_vt/extra_images/cumcherries_idle.png"
-                                    $ oraltt =  f"{{color={menu_text_color_valid}}} Has {girl.oral_cum} {cumtextfix} of cum in her belly!{{/color}}"
-                        else:
-                            $ oraltt = "No idea if she wants condom for Oral."
-                            $ oralimg = "_mods/content/elkrose_vt/extra_images/nocondom.png"
-                        # PROTOTYPE: single-letter slot label (O/B/A/V) drawn over the icon
-                        fixed:
-                            xysize (icon_size, icon_size)
-                            xalign 0.5
-                            imagebutton:
-                                focus_mask True
-                                xalign 0.5
-                                yalign 0.5
-                                idle fit_image_to_size(oralimg, icon_size, icon_size)
-                                action NullAction()
-                                tooltip oraltt
-                            text "O":
-                                align (0.5, 0.5)
-                                size max(7, int(icon_size * 0.55))
-                                color "#FFFFFFAA"
-                                outlines [(max(1, icon_size // 14), "#000000AA", 0, 0)]
-
-                    #Body Status
-                    vbox:
-                        xsize icon_size
-                        xalign 0.0
-
-                        $ bodyimg = "_mods/content/elkrose_vt/extra_images/nocondom.png"
-                        $ bodytt = "No idea if she uses condoms for body play."
-                        if girl.player_knows_body_condom:
-                            if vt_condom_now(girl, "body"):
-                                $ bodyimg = "_mods/content/elkrose_vt/extra_images/condom_premium50.png"
-                                $ bodytt =  f"{{color=#ff0000}}Wants Condom for Body!{{/color}}"
-                            else:
-                                $ bodyimg = "_mods/content/elkrose_vt/extra_images/cherries_idle.png"
-                                $ bodytt =  f"{{color={menu_text_color_valid}}}Likes the risk during Body!{{/color}}"
-                        else:
-                            $ bodytt = "No idea if she wants condom for Body."
-                            $ bodyimg = "_mods/content/elkrose_vt/extra_images/nocondom.png"
-                        # PROTOTYPE: single-letter slot label (O/B/A/V) drawn over the icon
-                        fixed:
-                            xysize (icon_size, icon_size)
-                            xalign 0.5
-                            imagebutton:
-                                focus_mask True
-                                xalign 0.5
-                                yalign 0.5
-                                idle fit_image_to_size(bodyimg, icon_size, icon_size)
-                                action NullAction()
-                                tooltip bodytt
-                            text "B":
-                                align (0.5, 0.5)
-                                size max(7, int(icon_size * 0.55))
-                                color "#FFFFFFAA"
-                                outlines [(max(1, icon_size // 14), "#000000AA", 0, 0)]
-
-                    #Anal Status
-                    vbox:
-                        xsize icon_size
-                        xalign 0.0
-
-                        $ analimg = "_mods/content/elkrose_vt/extra_images/nocondom.png"
-                        $ analtt = "No idea if she uses condoms for anal sex."
-                        if girl.player_knows_anal_condom:
-                            if vt_condom_now(girl, "anal"):
-                                $ analimg = "_mods/content/elkrose_vt/extra_images/condom_premium50.png"
-                                $ analtt =  f"{{color=#ff0000}}Wants Condom for Anal!{{/color}}"
-                            else:
-                                $ analimg = "_mods/content/elkrose_vt/extra_images/cherries_idle.png"
-                                $ analtt =  f"{{color={menu_text_color_valid}}}Likes the risk during Anal!{{/color}}"
-                                if girl.anal_cum > 0:
-                                    $ acumtextfix = "unit"
-                                    if girl.anal_cum>1:
-                                        $ acumtextfix = "units"
-                                    $ analimg = "_mods/content/elkrose_vt/extra_images/cumcherries_idle.png"
-                                    $ analtt =  f"{{color={menu_text_color_valid}}} Has {girl.anal_cum} {acumtextfix} of cum in her ass!{{/color}}"
-                        else:
-                            $ analtt = "No idea if she wants condom for Anal."
-                            $ analimg = "_mods/content/elkrose_vt/extra_images/nocondom.png"
-                        # PROTOTYPE: single-letter slot label (O/B/A/V) drawn over the icon
-                        fixed:
-                            xysize (icon_size, icon_size)
-                            xalign 0.5
-                            imagebutton:
-                                focus_mask True
-                                xalign 0.5
-                                yalign 0.5
-                                idle fit_image_to_size(analimg, icon_size, icon_size)
-                                action NullAction()
-                                tooltip analtt
-                            text "A":
-                                align (0.5, 0.5)
-                                size max(7, int(icon_size * 0.55))
-                                color "#FFFFFFAA"
-                                outlines [(max(1, icon_size // 14), "#000000AA", 0, 0)]
-
-                    #Vaginal Status
-                    vbox:
-                        xsize icon_size
-                        xalign 0.0
-
-                        $ vaginalimg = "_mods/content/elkrose_vt/extra_images/nocondom.png"
-                        $ vaginaltt = "No idea if she uses condoms for vaginal sex."
-                        if girl.player_knows_vaginal_condom:
-                            if vt_condom_now(girl, "vaginal"):
-                                $ vaginalimg = "_mods/content/elkrose_vt/extra_images/condom_premium50.png"
-                                $ vaginaltt =  f"{{color=#ff0000}}Wants Condom for Vaginal!{{/color}}"
-                            else:
-                                $ vaginalimg = "_mods/content/elkrose_vt/extra_images/cherries_idle.png"
-                                $ vaginaltt =  f"{{color={menu_text_color_valid}}}Likes the risk during Vaginal!{{/color}}"
-                                if girl.vaginal_cum > 0:
-                                    $ vcumtextfix = "unit"
-                                    if girl.vaginal_cum>1:
-                                        $ vcumtextfix = "units"
-                                    $ vaginalimg = "_mods/content/elkrose_vt/extra_images/cumcherries_idle.png"
-                                    $ vaginaltt =  f"{{color={menu_text_color_valid}}} Has {girl.vaginal_cum} {vcumtextfix} of cum in her womb!{{/color}}"
-                        else:
-                            $ vaginaltt = "No idea if she uses condoms for vaginal sex."
-                            $ vaginalimg = "_mods/content/elkrose_vt/extra_images/nocondom.png"
-                        # PROTOTYPE: single-letter slot label (O/B/A/V) drawn over the icon
-                        fixed:
-                            xysize (icon_size, icon_size)
-                            xalign 0.5
-                            imagebutton:
-                                focus_mask True
-                                xalign 0.5
-                                yalign 0.5
-                                idle fit_image_to_size(vaginalimg, icon_size, icon_size)
-                                action NullAction()
-                                tooltip vaginaltt
-                            text "V":
-                                align (0.5, 0.5)
-                                size max(7, int(icon_size * 0.55))
-                                color "#FFFFFFAA"
-                                outlines [(max(1, icon_size // 14), "#000000AA", 0, 0)]
+                    use vt_cherry_preference_icons(girl, icon_size=icon_size)
 
                     vbox:
                         xsize icon_size

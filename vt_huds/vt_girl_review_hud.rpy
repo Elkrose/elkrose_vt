@@ -63,10 +63,10 @@ init 1:
                                 vbox:
                                     # FIX: Changed self to girl
                                     $ vt_img_pp = "_mods/content/elkrose_vt/extra_images/pretrimester.webp"
-                                    $ vt_text_pp = "She just starting her pregnancy"
+                                    $ vt_text_pp = "She is just starting her pregnancy"
                                     if girl.pregnancy_phase == 1 and girl.preg_progress_days < 35:
                                         $ vt_img_pp = "_mods/content/elkrose_vt/extra_images/pretrimester.webp"
-                                        $ vt_text_pp = "First Trimester: She just slowly starting to show."
+                                        $ vt_text_pp = "First Trimester: She is just slowly starting to show."
                                     elif girl.pregnancy_phase == 1 and girl.preg_progress_days >= 35:
                                         $ vt_img_pp = "_mods/content/elkrose_vt/extra_images/first_trimester.webp"
                                         $ vt_text_pp = "First Trimester: She is starting to show."
@@ -207,7 +207,12 @@ init 1:
                                 vbox:
                                     text vt_text_vag size 20
 
-                        null height 10 # Spacer
+                        null height 10
+
+                        text "Condom Preferences:" size 20
+                        use vt_cherry_preference_icons(girl, icon_size=50, icon_spacing=20, full_labels=True)
+
+                        null height 10
 
                         # Items Active
                         text "Supplements:" size 20
