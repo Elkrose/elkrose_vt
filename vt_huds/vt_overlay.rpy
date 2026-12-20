@@ -2,6 +2,241 @@
 init python:
     config.overlay_screens.append("vt_cherry_overlay")
 
+# Native girl widgets (CA 0.6505+).
+init python:
+    def vt_native_cherry_widget_available():
+        return bool(
+            globals().get("database_girl_widgets") and "vt_cherry_info" in database_girl_widgets
+        )
+
+    def _vt_native_cherry_status(girl):
+        """Return the icon path, countdown, peak-day flag, and tooltip."""
+        # Reveal pregnancy only when the player knows about it.
+        images = "_mods/content/elkrose_vt/extra_images/"
+        if getattr(girl, "player_knows_pregnant", False) and getattr(girl, "pregnant", False):
+            due = vt_ct_due_in(girl)
+            days = None if due is None else max(0, int(due))
+            if days is None:
+                description = "Pregnant.\nDue date unknown."
+            elif days == 0:
+                description = "Pregnant.\nBirth due any day now."
+            else:
+                description = "Pregnant.\n{} day{} until birth.".format(days, "" if days == 1 else "s")
+            return images + "feeding_bottle.png", days, False, description
+
+        if (
+            not getattr(girl, "bc_status_known", False)
+            or getattr(girl, "birth_control", None) is None
+        ):
+            return images + "HUDVT_idle.png", None, False, "Fertility and birth control status unknown."
+
+        protected = bool(girl.birth_control)
+        icon = images + ("bc_token.png" if protected else "nobc_token.png")
+        description = "Birth control active." if protected else "No birth control."
+        cycle_method = getattr(girl, "days_from_ideal_fertility", None)
+        day_diff = (
+            cycle_method(with_direction=True)
+            if callable(cycle_method) and getattr(girl, "ideal_fertile_day", None) is not None
+            else None
+        )
+        if day_diff is None:
+            return icon, None, False, description + " Cycle timing unavailable."
+
+        # The signed -3 through +1 window stays independent of hidden pregnancy.
+        fertile_window = -3 <= day_diff <= 1
+        days = 0 if fertile_window else int((-3 - day_diff) % 30)
+        ovulation_days = int((-day_diff) % 30)
+        if day_diff == 0:
+            ovulation_text = "Ovulation day."
+        elif day_diff == 1:
+            ovulation_text = "1 day past ovulation."
+        else:
+            ovulation_text = "{} day{} until ovulation.".format(
+                ovulation_days, "" if ovulation_days == 1 else "s"
+            )
+
+        if not protected and fertile_window:
+            peak = day_diff == 0
+            if not peak:
+                description += "\nHighly fertile."
+            description += "\n" + ovulation_text
+            # Display cycle fertility before birth-control protection.
+            fertility_method = getattr(girl, "effective_fertility", None)
+            fertility = (
+                fertility_method()
+                if callable(fertility_method) and getattr(girl, "fertility_percent", None) is not None
+                else None
+            )
+            description += (
+                "\n{:.1f}% fertility.".format(fertility)
+                if fertility is not None
+                else "\nFertility unavailable."
+            )
+            return images + "nobc_fertile_cum.png", int(-day_diff), peak, description
+
+        if days == 0:
+            description += "\nProjected fertile window today."
+        elif protected:
+            description += "\n{} day{} until projected fertile window.".format(
+                days, "" if days == 1 else "s"
+            )
+        else:
+            description += "\n{} day{} until highly fertile.".format(
+                days, "" if days == 1 else "s"
+            )
+        return icon, days, False, description + "\n" + ovulation_text
+
+    def _vt_native_cherry_icon(girl, from_home_visit_menu):
+        icon, days, peak, _description = _vt_native_cherry_status(girl)
+        if days is None and not peak:
+            return icon
+
+        def build():
+            image = Image(icon)
+            if peak:
+                aura = Transform(
+                    image, xysize=(50, 50), blur=3,
+                    matrixcolor=ColorizeMatrix("#FFD15C", "#FFD15C"),
+                )
+                flower = Transform(image, xysize=(42, 42))
+                image = LiveComposite((50, 50), (0, 0), aura, (4, 4), flower)
+
+            number_size = 24
+            if days >= 100:
+                number_size = 19
+            elif days >= 10 or days < 0:
+                number_size = 22
+
+            # Montserrat lacks the star glyph; use the bundled DejaVu font for it.
+            marker = Text(
+                "\u2605" if peak else str(days),
+                font="DejaVuSans-Bold.ttf" if peak else header_font,
+                size=28 if peak else number_size,
+                color="#FFE38C" if peak else "#FFFFFF",
+                outlines=[(2, "#161212", 0, 0)],
+                xalign=0.5,
+                yalign=0.5,
+            )
+            return Fixed(image, marker, xysize=(50, 50))
+
+        # Reuse the native image cache when available.
+        cached_image = globals().get("get_cached_image")
+        if cached_image:
+            return cached_image(("vt_cherry_status_icon", icon, days, peak), build)
+        return build()
+
+    def _vt_native_cherry_tooltip(girl, from_home_visit_menu):
+        return "{color=#ff0000}Cherry Info.{/color}\n" + _vt_native_cherry_status(girl)[3]
+
+    def _vt_native_cherry_action(girl, from_home_visit_menu):
+        return Function(renpy.show_screen, "vtmod_virgin_preg_ui", girl=girl)
+
+    # Group named daily actions, keeping finishes separate and anonymous encounters hidden.
+    VT_DAILY_CONTACT_GROUPS = (
+        ("Vaginal intercourse", ("fuck_pussy", "sleep_fuck_pussy")),
+        ("Anal intercourse", ("fuck_ass", "sleep_fuck_ass")),
+        ("Oral", (
+            "blowjob", "sleep_blowjob", "use_mouth", "lick_pussy",
+            "lick_ass", "rimjob", "forced_lick_pussy",
+        )),
+        ("Manual", (
+            "handjob", "finger_pussy", "finger_ass", "tease_clit", "tease_ass",
+            "grope_pussy", "grope_ass", "grope_boobs", "grope_thighs", "pinch_nipple",
+        )),
+        ("Breast/thigh contact", (
+            "fuck_boobs", "sleep_fuck_boobs", "fuck_thighs", "sleep_fuck_thighs",
+        )),
+        ("Toy use", ("insert_buttplug", "insert_pussy_acc", "attach_nipple_acc")),
+    )
+    VT_DAILY_FINISH_GROUPS = (
+        ("Vaginal", ("creampie_pussy", "sleep_creampie_pussy")),
+        ("Anal", ("creampie_ass", "sleep_creampie_ass")),
+        ("Oral", ("creampie_mouth", "sleep_creampie_mouth")),
+        ("External", (
+            "facial", "sleep_facial", "cumshot_pussy", "sleep_cumshot_pussy",
+            "cumshot_ass", "sleep_cumshot_ass", "cumshot_boobs", "sleep_cumshot_boobs",
+            "cumshot_thighs", "sleep_cumshot_thighs", "cum_in_panties",
+        )),
+    )
+
+    def _vt_daily_action_counts(girl, groups):
+        history = getattr(girl, "daily_action_tracker", None) or {}
+        counts = []
+        for name, actions in groups:
+            count = sum(history.get(action, 0) or 0 for action in actions)
+            if count > 0:
+                counts.append((name, count))
+        return counts
+
+    def _vt_has_daily_activity(girl):
+        # The VT day flag also covers legacy and custom action paths.
+        return bool(
+            getattr(girl, "had_sex_today", False)
+            or _vt_daily_action_counts(girl, VT_DAILY_CONTACT_GROUPS + VT_DAILY_FINISH_GROUPS)
+        )
+
+    def _vt_daily_activity_tooltip(girl, from_home_visit_menu):
+        contacts = _vt_daily_action_counts(girl, VT_DAILY_CONTACT_GROUPS)
+        finishes = _vt_daily_action_counts(girl, VT_DAILY_FINISH_GROUPS)
+        lines = ["{color=#ff0000}Today's Activity{/color}"]
+        lines.extend("{}: {}".format(name, count) for name, count in contacts)
+        if finishes:
+            lines.append(
+                "Finish actions: " + ", ".join("{} {}".format(name, count) for name, count in finishes)
+            )
+        if not contacts and not finishes:
+            lines.append("Activity recorded today.")
+
+        deposits = getattr(girl, "parts_covered_in_cum", None) or {}
+        lines.append("Internal semen (ml):")
+        lines.append("Vaginal {:.1f} | Anal {:.1f} | Mouth {:.1f}".format(
+            deposits.get("in_pussy", 0) or 0,
+            deposits.get("in_ass", 0) or 0,
+            deposits.get("mouth", 0) or 0
+        ))
+        # The daily update caps retained exposure at four and consumes one unit per day.
+        risk_days = min(4, max(0, int(getattr(girl, "vaginal_cum", 0) or 0)))
+        lines.append("Pregnancy risk window: {} day{}".format(risk_days, "" if risk_days == 1 else "s"))
+        return "\n".join(lines)
+
+    def _vt_get_girl_widgets(girl, shown_widgets, from_home_visit_menu=False):
+        if vt_native_cherry_widget_available() and "all" not in shown_widgets:
+            # Phone and Quick Overview request explicit widget lists.
+            overview = renpy.get_screen("girl_quick_overview")
+            if "vt_cherry_info" in shown_widgets or from_home_visit_menu or (
+                overview is not None and overview.scope.get("girl") is girl
+                and "homework_assignment" in shown_widgets
+            ):
+                shown_widgets = list(shown_widgets)
+                for widget_id in ("vt_cherry_info", "vt_daily_activity"):
+                    if widget_id not in shown_widgets:
+                        shown_widgets.append(widget_id)
+
+        return store._vt_previous_get_girl_widgets(girl, shown_widgets, from_home_visit_menu)
+
+    def vt_register_native_cherry_widget():
+        if globals().get("database_girl_widgets"):
+            database_girl_widgets["vt_cherry_info"] = {
+                "name": "Cherry Info",
+                "icon": _vt_native_cherry_icon,
+                "tooltip": _vt_native_cherry_tooltip,
+                "action": _vt_native_cherry_action,
+            }
+            database_girl_widgets["vt_daily_activity"] = {
+                "name": "Today's Activity",
+                "icon": "_mods/content/elkrose_vt/extra_images/hadsextoday.png",
+                "tooltip": _vt_daily_activity_tooltip,
+                "filter_requirements": "not _vt_has_daily_activity(girl)",
+            }
+            if not getattr(store, "_vt_girl_widget_resolver_installed", False):
+                store._vt_previous_get_girl_widgets = store.get_girl_widgets
+                store.get_girl_widgets = _vt_get_girl_widgets
+                store._vt_girl_widget_resolver_installed = True
+
+init 10 python:
+    vt_register_native_cherry_widget()
+
+
 # Labels whose conversation menu is addressed to the mother (talker = mother) even
 # though selected_girl stays the daughter. Used by the convo_menu cherry below.
 define vt_mother_convo_labels = {"home_visit_mother_discussion"}
@@ -364,7 +599,7 @@ screen vt_cherry_overlay():
     if renpy.get_screen("girl_quick_overview"):
         $ _vt_qo = renpy.get_screen("girl_quick_overview")
         $ _vt_qo_girl = _vt_qo.scope.get("girl") if _vt_qo else None
-        if _vt_qo_girl:
+        if _vt_qo_girl and not vt_native_cherry_widget_available():
             if renpy.has_screen("girl_sub_screen_info_and_stats"):
                 fixed at vt_appear_after_popup, Transform(function=_vt_partial(_vt_place_panel_cherry, "girl_quick_overview", "center_appear")):
                     fit_first True
@@ -413,7 +648,7 @@ screen vt_cherry_overlay():
         use vt_booth_arousal_overlay(girl=store.vt_booth_overlay_girl) id "vt_booth_arousal"
 
     elif renpy.get_screen("girl_review_menu", layer="master"):
-        if _vt_girl:
+        if _vt_girl and not vt_native_cherry_widget_available():
             if renpy.has_screen("girl_sub_screen_info_and_stats"):
                 fixed at Transform(function=_vt_place_review_cherry):
                     fit_first True
@@ -422,7 +657,7 @@ screen vt_cherry_overlay():
                 use cherry_window_row(girl=_vt_girl, position="girl_review", border_color="#664444", border_size=2, icon_size=32) id "vt_gr_cherry"
 
     elif renpy.get_screen("home_visit_call_menu", layer="master"):
-        if renpy.has_screen("home_visit_search_input"):
+        if not vt_native_cherry_widget_available() and renpy.has_screen("home_visit_search_input"):
             if isinstance(_vt_girl, Girl) and getattr(_vt_girl, "mother", None) is not None:
                 $ _vt_hv_pair = (_vt_girl.mother, _vt_girl) if home_visit_show_mothers else (_vt_girl, _vt_girl.mother)
                 for _vt_hv_panel, _vt_hv_person in enumerate(_vt_hv_pair):
@@ -430,7 +665,7 @@ screen vt_cherry_overlay():
                     fixed at Transform(function=_vt_partial(_vt_place_phone_cherry, _vt_hv_panel)):
                         fit_first True
                         use cherry_window_column(girl=_vt_hv_person, position="call_menu", border_color="#664444", border_size=1, icon_size=26, icon_spacing=4, frame_width=_vt_hv_frame_width) id "vt_hv_selected_{}".format(_vt_hv_panel)
-        else:
+        elif not vt_native_cherry_widget_available():
             $ _vt_hv_girls = getattr(store, "callable_girls", [])
             $ _vt_hv_per   = getattr(store, "home_visit_per_page", 9)
             $ _vt_hv_page  = getattr(store, "home_visit_page", 0)

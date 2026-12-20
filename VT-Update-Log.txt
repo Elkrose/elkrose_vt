@@ -1,5 +1,16 @@
 Virginal Tracker Mod
 
+1.1.15
+
+- Integrated Cherry Info with CA 0.6507's native character widgets in Quick
+  Overview, Computer Review and the home-visit phone menu.
+- Added dynamic icons for known pregnancy, birth control and fertility, with
+  due-date and cycle countdowns, status tooltips, and a gold star on ovulation day.
+- Added a daily activity widget below Cherry Info showing recorded contacts
+  and finishes, current internal semen volumes, and remaining pregnancy-risk days.
+- Added labeled condom preference indicators to the full Cherry Info panel
+  and polished its pregnancy status wording.
+
 1.1.14
 
 - Fixed the Exam Conclusion Cherry Tracker overlapping clothing menus and
