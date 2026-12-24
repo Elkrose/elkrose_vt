@@ -104,6 +104,7 @@ init -1 python:
         total_kids = getattr(girl, "kids", 0) or 0
         is_mother = (total_kids > 1) if role == "mother" else (total_kids > 0)
         kwp = getattr(girl, "kids_with_player", 0) or 0
+        parent_broad = (role == "mother") or is_mother or (kwp > 0)
 
         # Pregnancy enum -- only meaningful once she knows.
         if getattr(girl, "pregnant", False) and getattr(girl, "knows_pregnant", False):
@@ -133,7 +134,7 @@ init -1 python:
             "trimester":            trimester,
             "is_mother":            is_mother,
             "parent":               kwp > 0,                                  # kids_with_player based
-            "parent_broad":         (role == "mother") or is_mother or (kwp > 0),  # matches the trees' _vc_parent
+            "parent_broad":         parent_broad,  # matches the trees' _vc_parent
             "kids_with_player":     kwp,
             "pregnancy":            pregnancy,
             "approach":             getattr(girl, "dominant_approach", None),
@@ -142,10 +143,14 @@ init -1 python:
             "wants_anal_condom":    bool(getattr(girl, "wants_anal_condom", False)),
             "wants_oral_condom":    bool(getattr(girl, "wants_oral_condom", False)),
             "birth_control":        bool(getattr(girl, "birth_control", False) or getattr(girl, "vt_bc_placebo_active", False)),
-            "virgin":               (getattr(girl, "vaginal_sex_count", 0) or 0) <= 0,
-            # Anal virginity, tracked separately: first anal is its own trepidation/reluctance beat
-            # ("gross and weird at first"). Composed from the patcher's anal_sex_count, parallel to virgin.
-            "anal_virgin":          (getattr(girl, "anal_sex_count", 0) or 0) <= 0,
+            # Counts track history with the player; first-time flags track lifetime experience.
+            "virgin":               (not parent_broad
+                                     and bool(getattr(girl, "first_time_pussy", getattr(girl, "hymen", False)))
+                                     and bool(getattr(girl, "hymen", True))
+                                     and (getattr(girl, "vaginal_sex_count", 0) or 0) <= 0),
+            # Other prior experience is independent of motherhood.
+            "anal_virgin":          (bool(getattr(girl, "first_time_anal", False))
+                                     and (getattr(girl, "anal_sex_count", 0) or 0) <= 0),
             # Raw personality stats, exposed for the stat-cascade beats (affection / corruption / fear /
             # naturism small-talk) whose live trees split on `stat > N` / `stat < N` thresholds. Matched
             # via the dict-threshold `when` form; the exact cut points live in the table, mirroring the
