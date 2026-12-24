@@ -437,6 +437,29 @@ init python:
         for child, (dx, dy) in zip(getattr(displayable, "children", ()), getattr(displayable, "offsets", ())):
             yield from _vt_rendered_windows(child, x + dx, y + dy)
 
+    def _vt_booth_action_menu():
+        choice = renpy.get_screen("choice")
+        # Both booth menus always include their own finish-visit action.
+        return choice is not None and any(
+            getattr(item.action, "value", None) in ("vt_bar_booth_finish", "vt_booth_finish")
+            for item in choice.scope.get("items", ())
+        )
+
+    def _vt_place_booth_condom(trans, st, at):
+        x, y = 10, 10
+        screen = renpy.get_screen("girl_hud")
+        if screen is not None:
+            # The portrait screen has already been drawn beneath this overlay.
+            panel = next(_vt_rendered_windows(screen.child), None)
+            if panel is not None:
+                frame, x, y = panel
+                x += frame.window_size[0] + 8
+                y += max(0, (frame.window_size[1] - 50) // 2)
+
+        trans.pos = (int(x), int(y))
+        trans.anchor = (0, 0)
+
+
     def _vt_place_exam_outro_cherry(card_index, count, trans, st, at):
         screen = renpy.get_screen("exam_outro_screen", layer="master")
         trans.alpha = 0.0
@@ -689,10 +712,15 @@ screen vt_cherry_overlay():
     if renpy.get_screen("single_girl_rating_menu", layer="master"):
         use vtmod_preg_check_pane() id "vt_preg_pane"
 
-    if renpy.get_screen("player_hud"):
+    if _vt_booth_action_menu():
+        if not (renpy.get_screen("girl_quick_overview") or renpy.get_screen("vt_select_condom")):
+            fixed at Transform(function=_vt_place_booth_condom):
+                fit_first True
+                use hud_condom_cherry(icon_size=50) id "vt_booth_condom"
+    elif renpy.get_screen("player_hud"):
         use hud_condom_cherry(position="top_right", icon_size=32) id "vt_ph_condom"
 
-    $ _vt_hover_blocked = renpy.get_screen("girl_quick_overview") or renpy.get_screen("vtmod_ui") or not renpy.get_screen("tooltip_overlay")
+    $ _vt_hover_blocked = renpy.get_screen("girl_quick_overview") or renpy.get_screen("vtmod_ui") or renpy.get_screen("vt_select_condom") or not renpy.get_screen("tooltip_overlay")
     $ _vt_hover_girl, _vt_hover_expires = _vt_hover_cherry_target(_vt_tooltip, _vt_hover_blocked)
     if _vt_hover_girl is not None:
         fixed at tooltip_fade_in, Transform(function=_vt_partial(_vt_place_hover_cherry, _vt_hover_girl)):

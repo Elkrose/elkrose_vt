@@ -1,5 +1,24 @@
 Virginal Tracker Mod
 
+1.1.16
+
+- Added agreed peak-day phone reminders for girls and mothers (#29).
+  Each reminder is scheduled at a random time between noon and 6 p.m.
+- Added occasional spontaneous invitations from familiar girls and mothers.
+  Call chances follow elapsed in-game time, with one attempt per character
+  each day and one incoming ring per time advance.
+- Added a voicemail inbox for busy or missed calls, with timestamped messages,
+  unread indicators and same-day callbacks.
+- Callers now share their location and offer immediate travel or an invitation
+  to the player's home, using the existing visit and invitation rules.
+  The home invitation accounts for her initiative, with a larger bonus for
+  spontaneous calls. Private-time acceptance is checked independently.
+- Fixed missing condom controls in the bar and coffee-shop booths. The player
+  can equip or replace a condom using the Cherry icon beside the portraits.
+  The selector opens clear of the booth choices.
+- Fixed protection preference dialogue that treated mothers and other experienced
+  characters with no previous encounters with the player as inexperienced.
+
 1.1.15
 
 - Integrated Cherry Info with CA 0.6507's native character widgets in Quick

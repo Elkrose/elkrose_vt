@@ -703,10 +703,13 @@ screen vt_select_condom():
     zorder 200
     style_prefix "choice"
 
-    # Left, vertically centered -- matches the base choice menu. modal True
-    # blocks the map underneath; no dimming overlay needed.
+    # Keep the booth choices readable while the modal selector is open.
     frame:
-        xpos 10
+        if _vt_booth_action_menu():
+            xalign 1.0
+            xoffset -10
+        else:
+            xpos 10
         yalign 0.5
         background None
 

@@ -765,6 +765,9 @@ label vt_preg_main_menu:
     if not _preg_sensitive_topics or not _fam_cross_aware or not _fam_topic_caption:
         # The menu set uses the literal caption, before substitution.
         $ vt_preg_main_menu_hidden.add("[_fam_topic_caption]")
+    $ _vt_peak_topic = vt_peak_call_topic(selected_girl)
+    if not _vt_peak_topic:
+        $ vt_preg_main_menu_hidden.add("[_vt_peak_topic]")
 
     menu:
         set vt_preg_main_menu_hidden
@@ -790,6 +793,10 @@ label vt_preg_main_menu:
 
         "[_fam_topic_caption]":
             jump vt_preg_family_cross_aware
+
+        "[_vt_peak_topic]":
+            call vt_peak_call_arrangement(selected_girl) from _call_vt_peak_call_arrangement
+            return
 
         # Back out to the small-talk topic list. make_small_talk (the base dispatcher) counts a topic as
         # used the instant it returns and charges 10 minutes, which would wrongly burn a small-talk action
@@ -1136,6 +1143,7 @@ label vt_preg_personal_bc:
         # Family pitch -- askable on OR off BC (on: pitch to stop; off: already off, pitch to try).
         "[_bc_family_pitch]|[_bc_hint_family]" if _lean_family and selected_girl.dominant_approach != "transactional":
             player.character "[_bc_family_pitch]"
+            $ vt_peak_call_note_discussion(selected_girl)
             $ _bc_decision = vt_bc_decision_details(selected_girl, "stop_bc_breed", player)
             $ _bc_band = vt_willingness_band(selected_girl, "stop_bc_breed")
             if _bc_believed:
