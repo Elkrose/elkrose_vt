@@ -6,14 +6,104 @@ init -3 python:
        - Core game's init -4 (database_traits creation)
        - VT mod's init -34 (Mother patching)
        - VT mod's init -14 (Girl patching)
-       
+
        But BEFORE StoreManager initializes (which happens around init 0)
     """
-    
+
+    def _vt_rank_names(family):
+        stem = family + "_cum_"
+        middle = stem + ("dumpster" if family in ("vaginal", "anal") else "slut")
+        return stem + "fixation", "conflicted_" + middle, middle, stem + "addict", stem + "devotee"
+
+    VT_FETISH_RANKS = {
+        family: _vt_rank_names(family)
+        for family in ("oral", "vaginal", "anal", "boob", "thigh", "ass", "pussy")
+    }
+
+    def _vt_rank_floors(family):
+        # Score floors in the same order as VT_FETISH_RANKS.
+        if family == "thigh":
+            return 30, 50, 60, 75, 90
+        if family in ("oral", "vaginal", "anal"):
+            return 40, 60, 65, 80, 90
+        return 40, 50, 65, 80, 90
+
+    def _vt_recover_fetish_scores(girl, bucket):
+        # A legacy rank may be the only record of progress. Never replace a saved score.
+        for family, names in VT_FETISH_RANKS.items():
+            key = family + "_cum_fetish"
+            if key in bucket:
+                continue
+            for name, floor in zip(reversed(names), reversed(_vt_rank_floors(family))):
+                if girl.has_trait(name):
+                    bucket[key] = floor
+                    break
+
+    def vt_fetish_rank(girl, family):
+        """Return the one earned or retained rank for this score, without changing it."""
+        fixation, conflicted, middle, addict, devotee = VT_FETISH_RANKS[family]
+        keep_fixation, lower, keep_middle, keep_addict, keep_devotee = _vt_rank_floors(family)
+        score = getattr(girl, family + "_cum_fetish")
+        thigh = family == "thigh"
+
+        if score >= 100:
+            return devotee
+        if not thigh and score < keep_fixation:
+            return None
+
+        # Higher ranks also qualify for the lower ranks' retention thresholds.
+        # Otherwise removing Addict at 100 would make a drop to 89 skip it.
+        held_top = girl.has_trait(devotee)
+        if held_top and score >= keep_devotee:
+            return devotee
+        held_addict = held_top or girl.has_trait(addict)
+        if score >= 90 or (held_addict and score >= keep_addict):
+            return addict
+        held_middle = held_addict or girl.has_trait(middle)
+        if held_middle and score >= keep_middle:
+            return middle
+
+        upper = 75 if family in ("oral", "vaginal", "anal") else 80
+        if lower <= score < upper and (girl.has_trait("conservative") or girl.has_trait("reserved")):
+            return conflicted
+        if score >= 75:
+            return middle
+        if score >= 50:
+            return fixation
+        held_any = held_middle or girl.has_trait(conflicted) or girl.has_trait(fixation)
+        if thigh:
+            count = girl.get_tracked_action_count(("cumshot_thighs", "sleep_cumshot_thighs"))
+            if count > 5:
+                return fixation
+            if count < 2 and score < keep_fixation:
+                return None
+        return fixation if held_any else None
+
+    def _vt_rank_trait(family, name, **fields):
+        # CA evaluates each registered trait independently during dynamic updates.
+        rank = f"vt_fetish_rank(girl, '{family}')"
+        return Trait(name=name, earn_requirements=f"{rank} == '{name}'",
+                     remove_requirements=f"{rank} != '{name}'", **fields)
+
+    def _vt_sync_fetish_rank(girl, family):
+        winner = vt_fetish_rank(girl, family)
+        # Use CA's APIs so modifiers and trait hooks run once per actual change.
+        for name in VT_FETISH_RANKS[family]:
+            if name != winner and girl.has_trait(name):
+                girl.remove_trait(name)
+        if winner and not girl.has_trait(winner):
+            girl.add_trait(winner)
+            return winner
+        return None
+
+    def vt_sync_fetish_ranks(girl):
+        for family in VT_FETISH_RANKS:
+            _vt_sync_fetish_rank(girl, family)
+
     # Check if database_traits exists before modifying it
     if "database_traits" in globals():
         renpy.log("VT MOD: Found database_traits - adding cum fetish traits")
-        
+
         # Import Trait class if not already available
         try:
             from class_trait_ren import Trait
@@ -26,7 +116,7 @@ init -3 python:
                 else:
                     renpy.log("VT MOD ERROR: Could not find Trait class!")
                     # Don't return - let error happen visibly
-        
+
         #ADD the FETISHES
         # Check if trait exists before adding it
         if "cum_slut" not in database_traits:
@@ -46,7 +136,7 @@ init -3 python:
                     "financial_need": -0.05
                 },
                 treated_as_tolerated_actions=[
-                    "facial", "creampie_mouth", "cumshot_boobs", "cumshot_pussy", 
+                    "facial", "creampie_mouth", "cumshot_boobs", "cumshot_pussy",
                     "cumshot_ass", "cumshot_thighs", "cum_in_panties"
                 ],
                 action_multipliers={
@@ -100,7 +190,7 @@ init -3 python:
             )
         else:
             renpy.log("VT MOD: Trait cum_slut already exists, skipping")
-        
+
         if "cum_slut_devotee" not in database_traits:
             database_traits["cum_slut_devotee"] = Trait(
                 name="cum_slut_devotee",
@@ -116,7 +206,7 @@ init -3 python:
                     "financial_need": -0.05
                 },
                 treated_as_tolerated_actions=[
-                    "facial", "creampie_mouth", "cumshot_boobs", "cumshot_pussy", 
+                    "facial", "creampie_mouth", "cumshot_boobs", "cumshot_pussy",
                     "cumshot_ass", "cumshot_thighs", "cum_in_panties"
                 ],
                 action_multipliers={
@@ -308,18 +398,19 @@ init -3 python:
                 # "I love how you fill my mouth with your hot cum!"
             # ]
         # )
-        
-        
-        
+
+
+
         # This trait already exists in trait_database_ren, but we're overwriting it with enhanced version
-        
-        
-        
-        
+
+
+
+
         #ORAL - both due to facial/blowjob
         # ORAL - TIER 2
         if "oral_cum_fixation" not in database_traits:
-            database_traits["oral_cum_fixation"] = Trait(
+            database_traits["oral_cum_fixation"] = _vt_rank_trait(
+                family="oral",
                 name="oral_cum_fixation",
                 display_name="Oral Cum Fixation",
                 rarity=0.5,
@@ -357,9 +448,7 @@ init -3 python:
                 },
                 description="She's developed a mild interest in having cum in her mouth.",
                 sponsor_description="Specializes in facial and creampie mouth scenes, highly enthusiastic performer.",
-                earn_requirements="girl.oral_cum_fetish >= 50",
                 earn_requirements_description="Earned: Oral cum fetish at 50+",
-                remove_requirements="girl.oral_cum_fetish < 40",
                 remove_requirements_description="Lose: Oral cum fetish below 40",
                 report_strings=[
                     "I can't concentrate when I'm thinking about your cum in my mouth...",
@@ -368,7 +457,8 @@ init -3 python:
                 ]
             )
         if "conflicted_oral_cum_slut" not in database_traits:
-            database_traits["conflicted_oral_cum_slut"] = Trait(
+            database_traits["conflicted_oral_cum_slut"] = _vt_rank_trait(
+                family="oral",
                 name="conflicted_oral_cum_slut",
                 display_name="Conflicted Oral Cum Slut",
                 rarity=0.45,
@@ -396,9 +486,7 @@ init -3 python:
                 },
                 description="She's conflicted but can't resist cum in her mouth, showing visible distress during exposure.",
                 sponsor_description="Can be used for creampie scenes but may require extra direction due to internal conflict.",
-                earn_requirements="(girl.has_trait('conservative') or girl.has_trait('reserved')) and girl.oral_cum_fetish >= 60 and girl.oral_cum_fetish < 75",
                 earn_requirements_description="Earned: Conservative/reserved girl with moderate oral cum fetish",
-                remove_requirements="girl.oral_cum_fetish >= 75 or not (girl.has_trait('conservative') or girl.has_trait('reserved'))",
                 remove_requirements_description="Transition: Fetish level 75+ or no longer conservative/reserved",
                 report_strings=[
                     "I... I shouldn't have enjoyed that, but I couldn't help myself...",
@@ -406,9 +494,10 @@ init -3 python:
                     "Please don't tell anyone about this, I'm so embarrassed!"
                 ]
             )
-        # ORAL - TIER 3 
+        # ORAL - TIER 3
         if "oral_cum_slut" not in database_traits:
-            database_traits["oral_cum_slut"] = Trait(
+            database_traits["oral_cum_slut"] = _vt_rank_trait(
+                family="oral",
                 name="oral_cum_slut",
                 display_name="Oral Cum Slut",
                 rarity=0.35,
@@ -446,9 +535,7 @@ init -3 python:
                 },
                 description="She loves having cum in her mouth and actively seeks opportunities for it.",
                 sponsor_description="Enjoys facial and creampie mouth scenes, reliable performer for creampie-focused shoots.",
-                earn_requirements="girl.oral_cum_fetish >= 75",
                 earn_requirements_description="Earned: Oral cum fetish at 75+",
-                remove_requirements="girl.oral_cum_fetish < 65",
                 remove_requirements_description="Lose: Oral cum fetish below 65",
                 report_strings=[
                     "I can't stop thinking about your cum in my mouth...",
@@ -458,7 +545,8 @@ init -3 python:
             )
         # ORAL - TIER 4
         if "oral_cum_addict" not in database_traits:
-            database_traits["oral_cum_addict"] = Trait(
+            database_traits["oral_cum_addict"] = _vt_rank_trait(
+                family="oral",
                 name="oral_cum_addict",
                 display_name="Oral Cum Addict",
                 rarity=0.25,
@@ -496,9 +584,7 @@ init -3 python:
                 },
                 description="She's completely addicted to having cum in her mouth and will actively beg for it.",
                 sponsor_description="Specializes in facial and creampie mouth scenes, will enthusiastically perform even complex requests.",
-                earn_requirements="girl.oral_cum_fetish >= 90",
                 earn_requirements_description="Earned: Oral cum fetish at 90+",
-                remove_requirements="girl.oral_cum_fetish < 80",
                 remove_requirements_description="Lose: Oral cum fetish below 80",
                 report_strings=[
                     "I can't get enough of your cum in my mouth... please give me more!",
@@ -508,7 +594,8 @@ init -3 python:
             )
         # ULTIMATE ORAL FETISH (FINAL TIER)
         if "oral_cum_devotee" not in database_traits:
-            database_traits["oral_cum_devotee"] = Trait(
+            database_traits["oral_cum_devotee"] = _vt_rank_trait(
+                family="oral",
                 name="oral_cum_devotee",
                 display_name="Oral Cum Devotee",
                 rarity=0.15,
@@ -544,9 +631,7 @@ init -3 python:
                 },
                 description="She's utterly devoted to having cum in her mouth and will actively beg for it constantly.",
                 sponsor_description="Specializes in extreme facial/creampie scenes, will enthusiastically perform even the most complex requests.",
-                earn_requirements="girl.oral_cum_fetish >= 100",
                 earn_requirements_description="Earned: Oral cum fetish at 100+",
-                remove_requirements="girl.oral_cum_fetish < 90",
                 remove_requirements_description="Lose: Oral cum fetish below 90",
                 report_strings=[
                     "I can't get enough of your cum in my mouth... please give me more!",
@@ -554,11 +639,12 @@ init -3 python:
                     "I love how you fill my mouth with your hot cum!"
                 ]
             )
-        
+
         #VAGINAL (internal)
-        # VAGINAL - TIER 2 
+        # VAGINAL - TIER 2
         if "vaginal_cum_fixation" not in database_traits:
-            database_traits["vaginal_cum_fixation"] = Trait(
+            database_traits["vaginal_cum_fixation"] = _vt_rank_trait(
+                family="vaginal",
                 name="vaginal_cum_fixation",
                 display_name="Vaginal Cum Fixation",
                 rarity=0.5,
@@ -584,9 +670,7 @@ init -3 python:
                 },
                 description="She's developed a mild interest in having cum inside her pussy.",
                 sponsor_description="Specializes in vaginal creampie scenes, highly enthusiastic performer.",
-                earn_requirements="girl.vaginal_cum_fetish >= 50",
                 earn_requirements_description="Earned: Vaginal cum fetish at 50+",
-                remove_requirements="girl.vaginal_cum_fetish < 40",
                 remove_requirements_description="Lose: Vaginal cum fetish below 40",
                 report_strings=[
                     "I can't concentrate when I'm thinking about your cum inside me...",
@@ -595,7 +679,8 @@ init -3 python:
                 ]
             )
         if "conflicted_vaginal_cum_dumpster" not in database_traits:
-            database_traits["conflicted_vaginal_cum_dumpster"] = Trait(
+            database_traits["conflicted_vaginal_cum_dumpster"] = _vt_rank_trait(
+                family="vaginal",
                 name="conflicted_vaginal_cum_dumpster",
                 display_name="Conflicted Vaginal Cum Dumpster",
                 rarity=0.45,
@@ -618,9 +703,7 @@ init -3 python:
                 },
                 description="She's conflicted but can't resist cum inside her pussy, showing visible distress during creampie.",
                 sponsor_description="Can be used for creampie scenes but may require extra direction due to internal conflict.",
-                earn_requirements="(girl.has_trait('conservative') or girl.has_trait('reserved')) and girl.vaginal_cum_fetish >= 60 and girl.vaginal_cum_fetish < 75",
                 earn_requirements_description="Earned: Conservative/reserved girl with moderate vaginal creampie fetish",
-                remove_requirements="girl.vaginal_cum_fetish >= 75 or not (girl.has_trait('conservative') or girl.has_trait('reserved'))",
                 remove_requirements_description="Transition: Fetish level 75+ or no longer conservative/reserved",
                 report_strings=[
                     "I shouldn't have enjoyed that creampie, but... it felt so good...",
@@ -630,7 +713,8 @@ init -3 python:
             )
         # VAGINAL - TIER 3
         if "vaginal_cum_dumpster" not in database_traits:
-            database_traits["vaginal_cum_dumpster"] = Trait(
+            database_traits["vaginal_cum_dumpster"] = _vt_rank_trait(
+                family="vaginal",
                 name="vaginal_cum_dumpster",
                 display_name="Vaginal Cum Dumpster",
                 rarity=0.35,
@@ -656,9 +740,7 @@ init -3 python:
                 },
                 description="She's developed a strong fixation on having cum inside her pussy and actively seeks creampie opportunities.",
                 sponsor_description="Specializes in vaginal creampie scenes, highly enthusiastic performer.",
-                earn_requirements="girl.vaginal_cum_fetish >= 75",
                 earn_requirements_description="Earned: Vaginal cum fetish at 75+",
-                remove_requirements="girl.vaginal_cum_fetish < 65",
                 remove_requirements_description="Lose: Vaginal cum fetish below 65",
                 report_strings=[
                     "I can't concentrate when I'm thinking about your cum inside me...",
@@ -666,9 +748,10 @@ init -3 python:
                     "I've been practicing how to hold more cum inside me..."
                 ]
             )
-        # VAGINAL - TIER 4 
+        # VAGINAL - TIER 4
         if "vaginal_cum_addict" not in database_traits:
-            database_traits["vaginal_cum_addict"] = Trait(
+            database_traits["vaginal_cum_addict"] = _vt_rank_trait(
+                family="vaginal",
                 name="vaginal_cum_addict",
                 display_name="Vaginal Cum Addict",
                 rarity=0.25,
@@ -696,9 +779,7 @@ init -3 python:
                 },
                 description="She's completely addicted to having cum inside her pussy and will actively beg for creampie.",
                 sponsor_description="Specializes in vaginal creampie scenes, will enthusiastically perform even complex requests.",
-                earn_requirements="girl.vaginal_cum_fetish >= 90",
                 earn_requirements_description="Earned: Vaginal cum fetish at 90+",
-                remove_requirements="girl.vaginal_cum_fetish < 80",
                 remove_requirements_description="Lose: Vaginal cum fetish below 80",
                 report_strings=[
                     "Please fill me up completely! I want to feel every drop inside me!",
@@ -708,7 +789,8 @@ init -3 python:
             )
         # ULTIMATE VAGINAL FETISH (FINAL TIER)
         if "vaginal_cum_devotee" not in database_traits:
-            database_traits["vaginal_cum_devotee"] = Trait(
+            database_traits["vaginal_cum_devotee"] = _vt_rank_trait(
+                family="vaginal",
                 name="vaginal_cum_devotee",
                 display_name="Vaginal Cum Devotee",
                 rarity=0.15,
@@ -734,9 +816,7 @@ init -3 python:
                 },
                 description="She's utterly devoted to having cum inside her pussy and will actively beg for creampie constantly.",
                 sponsor_description="Specializes in extreme creampie scenes, will enthusiastically perform even the most complex requests.",
-                earn_requirements="girl.vaginal_cum_fetish >= 100",
                 earn_requirements_description="Earned: Vaginal cum fetish at 100+",
-                remove_requirements="girl.vaginal_cum_fetish < 90",
                 remove_requirements_description="Lose: Vaginal cum fetish below 90",
                 report_strings=[
                     "Please fill me up completely! I want to feel every drop inside me!",
@@ -744,7 +824,7 @@ init -3 python:
                     "I love how full I feel after you fill me up with your cum."
                 ]
             )
-       
+
         #ANAL (internal)
         if "anal_slut" not in database_traits:
             database_traits["anal_slut"] = Trait(
@@ -800,9 +880,10 @@ init -3 python:
                     "I shouldn't admit this, but I've been thinking about it all day."
                 ]
             )
-        # ANAL - TIER 2 
+        # ANAL - TIER 2
         if "anal_cum_fixation" not in database_traits:
-            database_traits["anal_cum_fixation"] = Trait(
+            database_traits["anal_cum_fixation"] = _vt_rank_trait(
+                family="anal",
                 name="anal_cum_fixation",
                 display_name="Anal Cum Fixation",
                 rarity=0.5,
@@ -828,9 +909,7 @@ init -3 python:
                 },
                 description="She's developed a mild interest in having cum in her ass.",
                 sponsor_description="Specializes in anal creampie scenes, highly enthusiastic performer.",
-                earn_requirements="girl.anal_cum_fetish >= 50",
                 earn_requirements_description="Earned: Anal cum fetish at 50+",
-                remove_requirements="girl.anal_cum_fetish < 40",
                 remove_requirements_description="Lose: Anal cum fetish below 40",
                 report_strings=[
                     "I can't concentrate when I'm thinking about your cum in my ass...",
@@ -839,7 +918,8 @@ init -3 python:
                 ]
             )
         if "conflicted_anal_cum_dumpster" not in database_traits:
-            database_traits["conflicted_anal_cum_dumpster"] = Trait(
+            database_traits["conflicted_anal_cum_dumpster"] = _vt_rank_trait(
+                family="anal",
                 name="conflicted_anal_cum_dumpster",
                 display_name="Conflicted Anal Cum Dumpster",
                 rarity=0.45,
@@ -862,9 +942,7 @@ init -3 python:
                 },
                 description="She's conflicted but can't resist cum in her ass, showing visible distress during anal creampie.",
                 sponsor_description="Can be used for anal creampie scenes but may require extra direction due to internal conflict.",
-                earn_requirements="(girl.has_trait('conservative') or girl.has_trait('reserved')) and girl.anal_cum_fetish >= 60 and girl.anal_cum_fetish < 75",
                 earn_requirements_description="Earned: Conservative/reserved girl with moderate anal creampie fetish",
-                remove_requirements="girl.anal_cum_fetish >= 75 or not (girl.has_trait('conservative') or girl.has_trait('reserved'))",
                 remove_requirements_description="Transition: Fetish level 75+ or no longer conservative/reserved",
                 report_strings=[
                     "I shouldn't have enjoyed that anal creampie, but... it felt so good...",
@@ -874,7 +952,8 @@ init -3 python:
             )
         # ANAL - TIER 3
         if "anal_cum_dumpster" not in database_traits:
-            database_traits["anal_cum_dumpster"] = Trait(
+            database_traits["anal_cum_dumpster"] = _vt_rank_trait(
+                family="anal",
                 name="anal_cum_dumpster",
                 display_name="Anal Cum Dumpster",
                 rarity=0.35,
@@ -900,9 +979,7 @@ init -3 python:
                 },
                 description="She's developed a strong fixation on having cum in her ass and actively seeks anal creampie opportunities.",
                 sponsor_description="Specializes in anal creampie scenes, highly enthusiastic performer.",
-                earn_requirements="girl.anal_cum_fetish >= 75",
                 earn_requirements_description="Earned: Anal cum fetish at 75+",
-                remove_requirements="girl.anal_cum_fetish < 65",
                 remove_requirements_description="Lose: Anal cum fetish below 65",
                 report_strings=[
                     "I can't concentrate when I'm thinking about your cum in my ass...",
@@ -910,9 +987,10 @@ init -3 python:
                     "I've been practicing how to hold more cum in my ass..."
                 ]
             )
-        # ANAL - TIER 4 
+        # ANAL - TIER 4
         if "anal_cum_addict" not in database_traits:
-            database_traits["anal_cum_addict"] = Trait(
+            database_traits["anal_cum_addict"] = _vt_rank_trait(
+                family="anal",
                 name="anal_cum_addict",
                 display_name="Anal Cum Addict",
                 rarity=0.25,
@@ -940,9 +1018,7 @@ init -3 python:
                 },
                 description="She's completely addicted to having cum in her ass and will actively beg for anal creampie.",
                 sponsor_description="Specializes in anal creampie scenes, will enthusiastically perform even complex requests.",
-                earn_requirements="girl.anal_cum_fetish >= 90",
                 earn_requirements_description="Earned: Anal cum fetish at 90+",
-                remove_requirements="girl.anal_cum_fetish < 80",
                 remove_requirements_description="Lose: Anal cum fetish below 80",
                 report_strings=[
                     "Please fill my ass completely! I want to feel every drop inside me!",
@@ -952,7 +1028,8 @@ init -3 python:
             )
         # ULTIMATE ANAL FETISH (FINAL TIER)
         if "anal_cum_devotee" not in database_traits:
-            database_traits["anal_cum_devotee"] = Trait(
+            database_traits["anal_cum_devotee"] = _vt_rank_trait(
+                family="anal",
                 name="anal_cum_devotee",
                 display_name="Anal Cum Devotee",
                 rarity=0.15,
@@ -978,9 +1055,7 @@ init -3 python:
                 },
                 description="She's utterly devoted to having cum in her ass and will actively beg for anal creampie constantly.",
                 sponsor_description="Specializes in extreme anal creampie scenes, will enthusiastically perform even the most complex requests.",
-                earn_requirements="girl.anal_cum_fetish >= 100",
                 earn_requirements_description="Earned: Anal cum fetish at 100+",
-                remove_requirements="girl.anal_cum_fetish < 90",
                 remove_requirements_description="Lose: Anal cum fetish below 90",
                 report_strings=[
                     "Please fill my ass completely! I want to feel every drop inside me!",
@@ -988,11 +1063,12 @@ init -3 python:
                     "I love how full I feel after you fill my ass with your cum."
                 ]
             )
-        
+
         #BOOBS (external)
-        # BOOBS - TIER 2 
+        # BOOBS - TIER 2
         if "boob_cum_fixation" not in database_traits:
-            database_traits["boob_cum_fixation"] = Trait(
+            database_traits["boob_cum_fixation"] = _vt_rank_trait(
+                family="boob",
                 name="boob_cum_fixation",
                 display_name="Boob Cum Fixation",
                 rarity=0.5,
@@ -1020,9 +1096,7 @@ init -3 python:
                 },
                 description="She's developed a mild interest in having cum shot on her breasts.",
                 sponsor_description="Can perform basic boob cumshot scenes with minimal direction.",
-                earn_requirements="girl.boob_cum_fetish >= 50",
                 earn_requirements_description="Earned: Boob cum fetish at 50+",
-                remove_requirements="girl.boob_cum_fetish < 40",
                 remove_requirements_description="Lose: Boob cum fetish below 40",
                 report_strings=[
                     "I actually like it when you cum on my breasts...",
@@ -1031,7 +1105,8 @@ init -3 python:
                 ]
             )
         if "conflicted_boob_cum_slut" not in database_traits:
-            database_traits["conflicted_boob_cum_slut"] = Trait(
+            database_traits["conflicted_boob_cum_slut"] = _vt_rank_trait(
+                family="boob",
                 name="conflicted_boob_cum_slut",
                 display_name="Conflicted Boob Cum Slut",
                 rarity=0.4,
@@ -1054,9 +1129,7 @@ init -3 python:
                 },
                 description="She's conflicted but can't resist cum on her breasts, showing visible distress during cumshot.",
                 sponsor_description="Can be used for cumshot scenes but may require extra direction due to internal conflict.",
-                earn_requirements="(girl.has_trait('conservative') or girl.has_trait('reserved')) and girl.boob_cum_fetish >= 50 and girl.boob_cum_fetish < 80",
                 earn_requirements_description="Earned: Conservative/reserved girl with moderate boob cum fetish",
-                remove_requirements="girl.boob_cum_fetish >= 80 or not (girl.has_trait('conservative') or girl.has_trait('reserved'))",
                 remove_requirements_description="Transition: Fetish level 80+ or no longer conservative/reserved",
                 report_strings=[
                     "I... I shouldn't have enjoyed that, but I couldn't help myself...",
@@ -1064,9 +1137,10 @@ init -3 python:
                     "Please don't tell anyone about this, I'm so embarrassed!"
                 ]
             )
-        # BOOBS - TIER 3 
+        # BOOBS - TIER 3
         if "boob_cum_slut" not in database_traits:
-            database_traits["boob_cum_slut"] = Trait(
+            database_traits["boob_cum_slut"] = _vt_rank_trait(
+                family="boob",
                 name="boob_cum_slut",
                 display_name="Boob Cum Slut",
                 rarity=0.35,
@@ -1094,9 +1168,7 @@ init -3 python:
                 },
                 description="She's developed a strong fixation on having cum on her breasts and will actively seek cumshot opportunities.",
                 sponsor_description="Specializes in boob cumshot scenes, highly enthusiastic performer.",
-                earn_requirements="girl.boob_cum_fetish >= 75",
                 earn_requirements_description="Earned: Boob cum fetish at 75+",
-                remove_requirements="girl.boob_cum_fetish < 65",
                 remove_requirements_description="Lose: Boob cum fetish below 65",
                 report_strings=[
                     "I can't concentrate when I'm thinking about your cum on my breasts...",
@@ -1104,9 +1176,10 @@ init -3 python:
                     "I've been practicing how to keep the cum on my breasts longer..."
                 ]
             )
-        # BOOBS - TIER 4        
+        # BOOBS - TIER 4
         if "boob_cum_addict" not in database_traits:
-            database_traits["boob_cum_addict"] = Trait(
+            database_traits["boob_cum_addict"] = _vt_rank_trait(
+                family="boob",
                 name="boob_cum_addict",
                 display_name="Boob Cum Addict",
                 rarity=0.25,
@@ -1134,9 +1207,7 @@ init -3 python:
                 },
                 description="She's completely addicted to cum on her breasts and will actively beg for cumshot.",
                 sponsor_description="Specializes in boob cumshot scenes, will enthusiastically perform even complex requests.",
-                earn_requirements="girl.boob_cum_fetish >= 90",
                 earn_requirements_description="Earned: Boob cum fetish at 90+",
-                remove_requirements="girl.boob_cum_fetish < 80",
                 remove_requirements_description="Lose: Boob cum fetish below 80",
                 report_strings=[
                     "I can't get enough of your cum on my breasts... please give me more!",
@@ -1146,7 +1217,8 @@ init -3 python:
             )
         # ULTIMATE BOOB FETISH (FINAL TIER)
         if "boob_cum_devotee" not in database_traits:
-            database_traits["boob_cum_devotee"] = Trait(
+            database_traits["boob_cum_devotee"] = _vt_rank_trait(
+                family="boob",
                 name="boob_cum_devotee",
                 display_name="Boob Cum Devotee",
                 rarity=0.15,
@@ -1172,9 +1244,7 @@ init -3 python:
                 },
                 description="She's utterly devoted to having cum shot on her breasts and will actively beg for cumshot constantly.",
                 sponsor_description="Specializes in extreme boob cumshot scenes, will enthusiastically perform even the most complex requests.",
-                earn_requirements="girl.boob_cum_fetish >= 100",
                 earn_requirements_description="Earned: Boob cum fetish at 100+",
-                remove_requirements="girl.boob_cum_fetish < 90",
                 remove_requirements_description="Lose: Boob cum fetish below 90",
                 report_strings=[
                     "I can't get enough of your cum on my breasts... please give me more!",
@@ -1182,11 +1252,12 @@ init -3 python:
                     "I love how you cover my breasts with your hot cum!"
                 ]
             )
-        
+
         #THIGHS (external)
-        # THIGH PATH - TIER 2 
+        # THIGH PATH - TIER 2
         if "thigh_cum_fixation" not in database_traits:
-            database_traits["thigh_cum_fixation"] = Trait(
+            database_traits["thigh_cum_fixation"] = _vt_rank_trait(
+                family="thigh",
                 name="thigh_cum_fixation",
                 display_name="Thigh Cum Fixation",
                 rarity=0.5,
@@ -1214,10 +1285,8 @@ init -3 python:
                 },
                 description="She's developed a mild interest in having cum shot on her thighs.",
                 sponsor_description="Can perform basic thigh cumshot scenes with minimal direction.",
-                earn_requirements="girl.get_tracked_action_count(('cumshot_thighs', 'sleep_cumshot_thighs')) > 5",
-                earn_requirements_description="Earned: 5+ thigh cumshots",
-                remove_requirements="girl.get_tracked_action_count(('cumshot_thighs', 'sleep_cumshot_thighs')) < 2 and girl.thigh_cum_fetish < 30",
-                remove_requirements_description="Lose: Fewer than 2 thigh cumshots recently",
+                earn_requirements_description="Earned: Thigh cum fetish at 50+ or 6+ thigh cumshots",
+                remove_requirements_description="Lose: Below 30 with fewer than 2 thigh cumshots",
                 report_strings=[
                     "I actually like it when you cum on my thighs...",
                     "Don't get me wrong, what you did was wrong... but I didn't hate it.",
@@ -1225,7 +1294,8 @@ init -3 python:
                 ]
             )
         if "conflicted_thigh_cum_slut" not in database_traits:
-            database_traits["conflicted_thigh_cum_slut"] = Trait(
+            database_traits["conflicted_thigh_cum_slut"] = _vt_rank_trait(
+                family="thigh",
                 name="conflicted_thigh_cum_slut",
                 display_name="Conflicted Thigh Cum Slut",
                 rarity=0.45,
@@ -1248,9 +1318,7 @@ init -3 python:
                 },
                 description="She's conflicted but can't resist cum on her thighs, showing visible distress during cumshot.",
                 sponsor_description="Can be used for cumshot scenes but may require extra direction due to internal conflict.",
-                earn_requirements="(girl.has_trait('conservative') or girl.has_trait('reserved')) and girl.thigh_cum_fetish >= 50 and girl.thigh_cum_fetish < 80",
                 earn_requirements_description="Earned: Conservative/reserved girl with moderate thigh cum fetish",
-                remove_requirements="girl.thigh_cum_fetish >= 80 or not (girl.has_trait('conservative') or girl.has_trait('reserved'))",
                 remove_requirements_description="Transition: Fetish level 80+ or no longer conservative/reserved",
                 report_strings=[
                     "I... I shouldn't have enjoyed that, but I couldn't help myself...",
@@ -1258,9 +1326,10 @@ init -3 python:
                     "Please don't tell anyone about this, I'm so embarrassed!"
                 ]
             )
-        # THIGH PATH - TIER 3 
+        # THIGH PATH - TIER 3
         if "thigh_cum_slut" not in database_traits:
-            database_traits["thigh_cum_slut"] = Trait(
+            database_traits["thigh_cum_slut"] = _vt_rank_trait(
+                family="thigh",
                 name="thigh_cum_slut",
                 display_name="Thigh Cum Slut",
                 rarity=0.35,
@@ -1288,9 +1357,7 @@ init -3 python:
                 },
                 description="She's developed a strong fixation on having cum shot on her thighs.",
                 sponsor_description="Specializes in thigh cumshot scenes, highly enthusiastic performer.",
-                earn_requirements="girl.thigh_cum_fetish >= 75",
                 earn_requirements_description="Earned: Thigh cum fetish at 75+",
-                remove_requirements="girl.thigh_cum_fetish < 60",
                 remove_requirements_description="Lose: Thigh cum fetish below 60",
                 report_strings=[
                     "I can't concentrate when I'm thinking about your cum on my thighs...",
@@ -1298,9 +1365,10 @@ init -3 python:
                     "I've been practicing how to keep the cum on my thighs longer..."
                 ]
             )
-        # THIGH PATH - TIER 4 
+        # THIGH PATH - TIER 4
         if "thigh_cum_addict" not in database_traits:
-            database_traits["thigh_cum_addict"] = Trait(
+            database_traits["thigh_cum_addict"] = _vt_rank_trait(
+                family="thigh",
                 name="thigh_cum_addict",
                 display_name="Thigh Cum Addict",
                 rarity=0.25,
@@ -1328,9 +1396,7 @@ init -3 python:
                 },
                 description="She's completely addicted to cum on her thighs and will actively beg for cumshot.",
                 sponsor_description="Specializes in thigh cumshot scenes, will enthusiastically perform even complex requests.",
-                earn_requirements="girl.thigh_cum_fetish >= 90",
                 earn_requirements_description="Earned: Thigh cum fetish at 90+",
-                remove_requirements="girl.thigh_cum_fetish < 75",
                 remove_requirements_description="Lose: Thigh cum fetish below 75",
                 report_strings=[
                     "I can't get enough of your cum on my thighs... please give me more!",
@@ -1340,7 +1406,8 @@ init -3 python:
             )
         # ULTIMATE THIGH FETISH (FINAL TIER)
         if "thigh_cum_devotee" not in database_traits:
-            database_traits["thigh_cum_devotee"] = Trait(
+            database_traits["thigh_cum_devotee"] = _vt_rank_trait(
+                family="thigh",
                 name="thigh_cum_devotee",
                 display_name="Thigh Cum Devotee",
                 rarity=0.15,
@@ -1366,9 +1433,7 @@ init -3 python:
                 },
                 description="She's utterly devoted to having cum shot on her thighs and will actively beg for cumshot constantly.",
                 sponsor_description="Specializes in extreme thigh cumshot scenes, will enthusiastically perform even the most complex requests.",
-                earn_requirements="girl.thigh_cum_fetish >= 100",
                 earn_requirements_description="Earned: Thigh cum fetish at 100+",
-                remove_requirements="girl.thigh_cum_fetish < 90",
                 remove_requirements_description="Lose: Thigh cum fetish below 90",
                 report_strings=[
                     "I can't get enough of your cum on my thighs... please give me more!",
@@ -1376,11 +1441,12 @@ init -3 python:
                     "I love how you cover my thighs with your hot cum!"
                 ]
             )
-        
+
         #ON ASS (external)
         # ASS PATH - TIER 2
         if "ass_cum_fixation" not in database_traits:
-            database_traits["ass_cum_fixation"] = Trait(
+            database_traits["ass_cum_fixation"] = _vt_rank_trait(
+                family="ass",
                 name="ass_cum_fixation",
                 display_name="Ass Cum Fixation",
                 rarity=0.5,
@@ -1408,9 +1474,7 @@ init -3 python:
                 },
                 description="She's developed a mild interest in having cum shot on her ass.",
                 sponsor_description="Can perform basic ass cumshot scenes with minimal direction.",
-                earn_requirements="girl.ass_cum_fetish >= 50",
                 earn_requirements_description="Earned: Ass cum fetish at 50+",
-                remove_requirements="girl.ass_cum_fetish < 40",
                 remove_requirements_description="Lose: Ass cum fetish below 40",
                 report_strings=[
                     "I actually like it when you cum on my ass...",
@@ -1419,7 +1483,8 @@ init -3 python:
                 ]
             )
         if "conflicted_ass_cum_slut" not in database_traits:
-            database_traits["conflicted_ass_cum_slut"] = Trait(
+            database_traits["conflicted_ass_cum_slut"] = _vt_rank_trait(
+                family="ass",
                 name="conflicted_ass_cum_slut",
                 display_name="Conflicted Ass Cum Slut",
                 rarity=0.45,
@@ -1442,9 +1507,7 @@ init -3 python:
                 },
                 description="She's conflicted but can't resist cum on her ass, showing visible distress during cumshot.",
                 sponsor_description="Can be used for cumshot scenes but may require extra direction due to internal conflict.",
-                earn_requirements="(girl.has_trait('conservative') or girl.has_trait('reserved')) and girl.ass_cum_fetish >= 50 and girl.ass_cum_fetish < 80",
                 earn_requirements_description="Earned: Conservative/reserved girl with moderate ass cum fetish",
-                remove_requirements="girl.ass_cum_fetish >= 80 or not (girl.has_trait('conservative') or girl.has_trait('reserved'))",
                 remove_requirements_description="Transition: Fetish level 80+ or no longer conservative/reserved",
                 report_strings=[
                     "I... I shouldn't have enjoyed that, but I couldn't help myself...",
@@ -1454,7 +1517,8 @@ init -3 python:
             )
         # ASS PATH - TIER 3
         if "ass_cum_slut" not in database_traits:
-            database_traits["ass_cum_slut"] = Trait(
+            database_traits["ass_cum_slut"] = _vt_rank_trait(
+                family="ass",
                 name="ass_cum_slut",
                 display_name="Ass Cum Slut",
                 rarity=0.35,
@@ -1482,9 +1546,7 @@ init -3 python:
                 },
                 description="She's developed a strong fixation on having cum shot on her ass.",
                 sponsor_description="Specializes in ass cumshot scenes, highly enthusiastic performer.",
-                earn_requirements="girl.ass_cum_fetish >= 75",
                 earn_requirements_description="Earned: Ass cum fetish at 75+",
-                remove_requirements="girl.ass_cum_fetish < 65",
                 remove_requirements_description="Lose: Ass cum fetish below 65",
                 report_strings=[
                     "I can't concentrate when I'm thinking about your cum on my ass...",
@@ -1494,7 +1556,8 @@ init -3 python:
             )
         # ASS PATH - TIER 4
         if "ass_cum_addict" not in database_traits:
-            database_traits["ass_cum_addict"] = Trait(
+            database_traits["ass_cum_addict"] = _vt_rank_trait(
+                family="ass",
                 name="ass_cum_addict",
                 display_name="Ass Cum Addict",
                 rarity=0.25,
@@ -1522,9 +1585,7 @@ init -3 python:
                 },
                 description="She's completely addicted to cum on her ass and will actively beg for cumshot.",
                 sponsor_description="Specializes in ass cumshot scenes, will enthusiastically perform even complex requests.",
-                earn_requirements="girl.ass_cum_fetish >= 90",
                 earn_requirements_description="Earned: Ass cum fetish at 90+",
-                remove_requirements="girl.ass_cum_fetish < 80",
                 remove_requirements_description="Lose: Ass cum fetish below 80",
                 report_strings=[
                     "I can't get enough of your cum on my ass... please give me more!",
@@ -1534,7 +1595,8 @@ init -3 python:
             )
         # ULTIMATE ASS FETISH (FINAL TIER)
         if "ass_cum_devotee" not in database_traits:
-            database_traits["ass_cum_devotee"] = Trait(
+            database_traits["ass_cum_devotee"] = _vt_rank_trait(
+                family="ass",
                 name="ass_cum_devotee",
                 display_name="Ass Cum Devotee",
                 rarity=0.15,
@@ -1560,9 +1622,7 @@ init -3 python:
                 },
                 description="She's utterly devoted to having cum shot on her ass and will actively beg for cumshot constantly.",
                 sponsor_description="Specializes in extreme ass cumshot scenes, will enthusiastically perform even the most complex requests.",
-                earn_requirements="girl.ass_cum_fetish >= 100",
                 earn_requirements_description="Earned: Ass cum fetish at 100+",
-                remove_requirements="girl.ass_cum_fetish < 90",
                 remove_requirements_description="Lose: Ass cum fetish below 90",
                 report_strings=[
                     "I can't get enough of your cum on my ass... please give me more!",
@@ -1570,11 +1630,12 @@ init -3 python:
                     "I love how you cover my ass with your hot cum!"
                 ]
             )
-        
+
         #ON PUSSY (external)
-        # PUSSY CUMSHOT PATH - TIER 2 
+        # PUSSY CUMSHOT PATH - TIER 2
         if "pussy_cum_fixation" not in database_traits:
-            database_traits["pussy_cum_fixation"] = Trait(
+            database_traits["pussy_cum_fixation"] = _vt_rank_trait(
+                family="pussy",
                 name="pussy_cum_fixation",
                 display_name="Pussy Cum Fixation",
                 rarity=0.5,
@@ -1602,9 +1663,7 @@ init -3 python:
                 },
                 description="She's developed a mild interest in having cum shot on her pussy.",
                 sponsor_description="Can perform basic pussy cumshot scenes with minimal direction.",
-                earn_requirements="girl.pussy_cum_fetish >= 50",
                 earn_requirements_description="Earned: Pussy cum fetish at 50+",
-                remove_requirements="girl.pussy_cum_fetish < 40",
                 remove_requirements_description="Lose: Pussy cum fetish below 40",
                 report_strings=[
                     "I actually like it when you cum on my pussy...",
@@ -1613,7 +1672,8 @@ init -3 python:
                 ]
             )
         if "conflicted_pussy_cum_slut" not in database_traits:
-            database_traits["conflicted_pussy_cum_slut"] = Trait(
+            database_traits["conflicted_pussy_cum_slut"] = _vt_rank_trait(
+                family="pussy",
                 name="conflicted_pussy_cum_slut",
                 display_name="Conflicted Pussy Cum Slut",
                 rarity=0.45,
@@ -1636,9 +1696,7 @@ init -3 python:
                 },
                 description="She's conflicted but can't resist cum on her pussy, showing visible distress during cumshot.",
                 sponsor_description="Can be used for cumshot scenes but may require extra direction due to internal conflict.",
-                earn_requirements="(girl.has_trait('conservative') or girl.has_trait('reserved')) and girl.pussy_cum_fetish >= 50 and girl.pussy_cum_fetish < 80",
                 earn_requirements_description="Earned: Conservative/reserved girl with moderate Pussy cum fetish",
-                remove_requirements="girl.pussy_cum_fetish >= 80 or not (girl.has_trait('conservative') or girl.has_trait('reserved'))",
                 remove_requirements_description="Transition: Fetish level 80+ or no longer conservative/reserved",
                 report_strings=[
                     "I... I shouldn't have enjoyed that, but I couldn't help myself...",
@@ -1646,9 +1704,10 @@ init -3 python:
                     "Please don't tell anyone about this, I'm so embarrassed!"
                 ]
             )
-        # PUSSY CUMSHOT PATH - TIER 3 
+        # PUSSY CUMSHOT PATH - TIER 3
         if "pussy_cum_slut" not in database_traits:
-            database_traits["pussy_cum_slut"] = Trait(
+            database_traits["pussy_cum_slut"] = _vt_rank_trait(
+                family="pussy",
                 name="pussy_cum_slut",
                 display_name="Pussy Cum Slut",
                 rarity=0.35,
@@ -1676,9 +1735,7 @@ init -3 python:
                 },
                 description="She's developed a strong fixation on having cum shot on her pussy.",
                 sponsor_description="Specializes in pussy cumshot scenes, highly enthusiastic performer.",
-                earn_requirements="girl.pussy_cum_fetish >= 75",
                 earn_requirements_description="Earned: Pussy cum fetish at 75+",
-                remove_requirements="girl.pussy_cum_fetish < 65",
                 remove_requirements_description="Lose: Pussy cum fetish below 65",
                 report_strings=[
                     "I can't concentrate when I'm thinking about your cum on my pussy...",
@@ -1686,9 +1743,10 @@ init -3 python:
                     "I've been practicing how to keep the cum on my pussy longer..."
                 ]
             )
-        # PUSSY CUMSHOT PATH - TIER 4 
+        # PUSSY CUMSHOT PATH - TIER 4
         if "pussy_cum_addict" not in database_traits:
-            database_traits["pussy_cum_addict"] = Trait(
+            database_traits["pussy_cum_addict"] = _vt_rank_trait(
+                family="pussy",
                 name="pussy_cum_addict",
                 display_name="Pussy Cum Addict",
                 rarity=0.25,
@@ -1716,9 +1774,7 @@ init -3 python:
                 },
                 description="She's completely addicted to cum on her pussy and will actively beg for cumshot.",
                 sponsor_description="Specializes in pussy cumshot scenes, will enthusiastically perform even complex requests.",
-                earn_requirements="girl.pussy_cum_fetish >= 90",
                 earn_requirements_description="Earned: Pussy cum fetish at 90+",
-                remove_requirements="girl.pussy_cum_fetish < 80",
                 remove_requirements_description="Lose: Pussy cum fetish below 80",
                 report_strings=[
                     "I can't get enough of your cum on my pussy... please give me more!",
@@ -1728,7 +1784,8 @@ init -3 python:
             )
         # ULTIMATE PUSSY FETISH (FINAL TIER)
         if "pussy_cum_devotee" not in database_traits:
-            database_traits["pussy_cum_devotee"] = Trait(
+            database_traits["pussy_cum_devotee"] = _vt_rank_trait(
+                family="pussy",
                 name="pussy_cum_devotee",
                 display_name="Pussy Cum Devotee",
                 rarity=0.15,
@@ -1754,9 +1811,7 @@ init -3 python:
                 },
                 description="She's utterly devoted to having cum shot on her pussy and will actively beg for cumshot constantly.",
                 sponsor_description="Specializes in extreme pussy cumshot scenes, will enthusiastically perform even the most complex requests.",
-                earn_requirements="girl.pussy_cum_fetish >= 100",
                 earn_requirements_description="Earned: Pussy cum fetish at 100+",
-                remove_requirements="girl.pussy_cum_fetish < 90",
                 remove_requirements_description="Lose: Pussy cum fetish below 90",
                 report_strings=[
                     "I can't get enough of your cum on my pussy... please give me more!",

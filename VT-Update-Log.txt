@@ -1,5 +1,15 @@
 Virginal Tracker Mod
 
+1.1.17
+
+- Fixed lower fetish ranks returning after daily updates and stacking their
+  bonuses. Girls and mothers now keep one active rank in each of the seven
+  categories.
+- Existing saves automatically clear superseded ranks on load while keeping
+  progression scores, earned ranks within their retention thresholds and
+  independent traits. If a legacy score is missing, VT uses the minimum
+  score needed to keep the highest recorded rank.
+
 1.1.16
 
 - Added agreed peak-day phone reminders for girls and mothers (#29).
@@ -541,11 +551,11 @@ Fertility Pills - gift to girl (cheat pills to increase Fertility percentile)
 
 Items in Misc:
 Condoms!
-Basic - chance to break 
+Basic - chance to break
 Premium - near impossible to break, unless you really really really try >.>'
 
 FETISHES:
-oral, anal, vaginal, thighs, ass, boobs, pussy fetishes! 
+oral, anal, vaginal, thighs, ass, boobs, pussy fetishes!
 
 NEW DIALOGS:
 - Pregnancy
